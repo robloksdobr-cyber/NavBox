@@ -101,12 +101,6 @@
   }
   .maplibregl-popup-close-button:hover{ background:var(--hover); border-radius:8px; }
 
-  .nb-night .maplibregl-canvas{
-    filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
-    -webkit-filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
-  }
-
-  /* ============ БОКОВАЯ ПАНЕЛЬ ============ */
   .sidebar{
     position:fixed;
     top:12px; left:12px; bottom:12px;
@@ -175,7 +169,6 @@
   .pane.active{ display:block; animation:fadeIn .18s ease; }
   @keyframes fadeIn{ from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;} }
 
-  /* ============ ПОИСК ============ */
   .search-box{
     display:flex; align-items:center; gap:10px;
     background:var(--panel2);
@@ -292,7 +285,6 @@
   }
   .chip .chip-del:hover{ color:var(--danger); background:var(--hover); }
 
-  /* ============ МАРШРУТ ============ */
   .route-fields{
     position:relative;
     background:var(--panel2);
@@ -428,7 +420,6 @@
   .step-title{ font-size:13px; font-weight:600; line-height:1.35; }
   .step-sub{ font-size:11.5px; color:var(--muted); margin-top:2px; line-height:1.3; }
 
-  /* ============ МОИ МЕСТА ============ */
   .place-btn{
     width:100%;
     display:flex; align-items:center; gap:12px;
@@ -502,7 +493,6 @@
   }
   .retry-btn:hover{ background:var(--hover); }
 
-  /* ============ КНОПКИ КАРТЫ ============ */
   .map-controls{
     position:fixed;
     top:16px; right:16px;
@@ -527,7 +517,6 @@
   .ctl.active{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
   .ctl-sep{ height:1px; background:var(--border); margin:2px 6px; border-radius:2px; }
 
-  /* ============ HUD ============ */
   .hud{
     position:fixed;
     top:16px; left:420px;
@@ -587,7 +576,6 @@
   }
   .hud-acc i{ font-size:11px; }
 
-  /* ============ СЛОИ ============ */
   .layers-panel{
     position:fixed;
     z-index:1400;
@@ -626,7 +614,6 @@
   }
   .year-chip.active{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
 
-  /* ============ НИЖНЯЯ ШТОРКА ============ */
   #sheetOpen{
     display:none;
     position:fixed;
@@ -652,7 +639,6 @@
   }
   #backdrop.show{ display:block; opacity:1; }
 
-  /* ============ НАВИГАЦИЯ ============ */
   .nav-top{
     position:fixed;
     top:14px; left:50%;
@@ -716,7 +702,6 @@
   }
   .btn-end:hover{ filter:brightness(.93); }
 
-  /* ============ ТОСТ ============ */
   #toast{
     position:fixed;
     left:50%;
@@ -739,7 +724,6 @@
   }
   #toast.show{ opacity:1; transform:translate(-50%, 0); }
 
-  /* ============ КАРТОЧКА МЕСТА ============ */
   .pc{ padding:14px 15px 13px; }
   .pc-title{ font-size:14.5px; font-weight:700; line-height:1.3; }
   .pc-addr{ font-size:11.5px; color:var(--muted); line-height:1.4; margin-top:4px; word-break:break-word; }
@@ -763,7 +747,6 @@
   }
   .pc-btn i{ font-size:12px; width:14px; text-align:center; }
 
-  /* ============ МАРКЕРЫ ============ */
   .nb-pin-wrap{ background:none !important; border:none !important; cursor:pointer; }
   .nb-pin{
     width:32px; height:32px;
@@ -828,7 +811,6 @@
     font-size:15px;
   }
 
-  /* ============ МОДАЛЬНОЕ ОКНО ============ */
   .geo-modal{
     position:fixed;
     inset:0;
@@ -864,7 +846,6 @@
   .geo-modal-actions .btn-primary,
   .geo-modal-actions .btn-ghost{ flex:1; }
 
-  /* ============ АДАПТАЦИЯ ============ */
   @media (max-width: 1100px){
     .hud{ left:412px; }
   }
@@ -941,7 +922,7 @@
         <button class="nearby-chip" data-cat="shop"><i class="fa-solid fa-basket-shopping"></i><span>Продукты</span></button>
         <button class="nearby-chip" data-cat="food"><i class="fa-solid fa-mug-saucer"></i><span>Кафе и еда</span></button>
         <button class="nearby-chip" data-cat="fuel"><i class="fa-solid fa-gas-pump"></i><span>АЗС</span></button>
-        <button class="nearby-chip" data-cat="park"><i class="fa-solid fa-tree"></i><span>Парки</span></button>
+        <button class="nearby-chip" data-cat="park"><i class="fa-solid fa-tree"></i><span>Музеи и парки</span></button>
         <button class="nearby-chip" data-cat="pharmacy"><i class="fa-solid fa-prescription-bottle-medical"></i><span>Аптеки</span></button>
         <button class="nearby-chip" data-cat="bus"><i class="fa-solid fa-bus"></i><span>Остановки</span></button>
       </div>
@@ -1175,7 +1156,7 @@
   }
   function profileDash(p) { return p === 'foot' ? [2, 2] : null; }
 
-  const STORAGE_KEY = 'navbox_state_v4';
+  const STORAGE_KEY = 'navbox_state_v5';
   const GEO_GRANTED_KEY = 'navbox_geoGranted';
   const GEO_ASKED_KEY = 'navbox_geoAsked';
 
@@ -1320,32 +1301,31 @@
 
   let map = null;
   let currentStyle = 'day';
-  let baseLayerId = null;
   let is3D = false;
   let poiCache = new Map();
   let poiMarkers = [];
   let poiLoadToken = 0;
+  let baseLayerAdded = false;
 
-  const TILE_OPTIONS = { maxNativeZoom: 17, maxZoom: 20 };
+  const VECTOR_STYLES = {
+    day: 'https://tiles.openfreemap.org/styles/liberty',
+    night: 'https://tiles.openfreemap.org/styles/dark'
+  };
+
+  const SATELLITE_URLS = {
+    now: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    '2021': 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/1034/{z}/{y}/{x}',
+    '2017': 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/6477/{z}/{y}/{x}',
+    '2014': 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10/{z}/{y}/{x}'
+  };
 
   function tileUrlFor(name, year) {
-    if (name === 'day') return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-    if (name === 'night') return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
-    if (name === 'satellite') {
-      if (year === '2021') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/1034/{z}/{y}/{x}';
-      if (year === '2017') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/6477/{z}/{y}/{x}';
-      if (year === '2014') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10/{z}/{y}/{x}';
-      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-    }
+    if (name === 'satellite') return SATELLITE_URLS[year] || SATELLITE_URLS.now;
     return '';
   }
 
-  function buildStyle(name, year) {
-    const night = name === 'night';
-    const sat = name === 'satellite';
+  function buildRasterStyle(name, year) {
     const baseUrl = tileUrlFor(name, year);
-    const attributions = '&copy; Esri, HERE, Garmin, OpenStreetMap';
-
     return {
       version: 8,
       sources: {
@@ -1353,36 +1333,29 @@
           type: 'raster',
           tiles: [baseUrl],
           tileSize: 256,
-          maxzoom: 20,
-          attribution: attributions
+          maxzoom: 16,
+          maxNativeZoom: 16,
+          attribution: '&copy; Esri, Maxar, Earthstar Geographics'
         }
       },
       layers: [
-        { id: 'background', type: 'background', paint: { 'background-color': night ? '#14171c' : '#f3f5f8' } },
-        {
-          id: 'base-tiles',
-          type: 'raster',
-          source: 'base',
-          minzoom: 0,
-          maxzoom: 20,
-          paint: { 'raster-opacity': 1 }
-        }
+        { id: 'background', type: 'background', paint: { 'background-color': '#14171c' } },
+        { id: 'base-tiles', type: 'raster', source: 'base', minzoom: 0, maxzoom: 20, paint: { 'raster-opacity': 1 } }
       ]
     };
   }
 
   function initMap() {
-    const container = $('#map');
     map = new maplibregl.Map({
-      container: container,
-      style: buildStyle(state.tileLayer, state.satelliteYear),
+      container: 'map',
+      style: VECTOR_STYLES.day,
       center: [37.618423, 55.751244],
       zoom: 12,
       pitch: 0,
       bearing: 0,
       maxPitch: 85,
       attributionControl: true,
-      maplibreLogo: false,
+      maplibreglLogo: false,
       touchZoomRotate: true,
       touchPitch: true,
       dragRotate: true,
@@ -1393,24 +1366,25 @@
     map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
 
     map.on('load', function () {
-      add3DLayer();
-      if (state.theme === 'night') container.classList.add('nb-night');
-      if (state.tileLayer === 'satellite') container.classList.add('nb-night');
+      baseLayerAdded = true;
+      if (state.theme === 'night') document.documentElement.setAttribute('data-theme', 'night');
       applyThemeUI();
+      add3DLayer();
+    });
+
+    map.on('styledata', function () {
+      if (!baseLayerAdded) return;
+      if (!map.getLayer('3d-buildings')) add3DLayer();
     });
 
     map.on('zoom', function () {
       const z = map.getZoom();
-      if (z >= 15 && !is3D && state.tileLayer !== 'satellite') {
-        enable3DAuto();
-      }
-      if (z >= 15) {
-        loadPOI();
-      }
+      if (z >= 14.5 && !is3D && state.tileLayer !== 'satellite') enable3DAuto();
+      if (z >= 14) loadPOI();
     });
 
     map.on('moveend', function () {
-      if (map.getZoom() >= 15) loadPOI();
+      if (map.getZoom() >= 14) loadPOI();
     });
 
     map.on('click', onMapClick);
@@ -1419,18 +1393,16 @@
   }
 
   function add3DLayer() {
-    if (!map || map.getSource('openfreemap')) return;
+    if (!map || map.getLayer('3d-buildings')) return;
+    const src = Object.keys(map.getStyle().sources || {}).find(s => s.indexOf('openmaptiles') !== -1 || s === 'openmaptiles');
+    if (!src) return;
     try {
-      map.addSource('openfreemap', {
-        type: 'vector',
-        url: 'https://tiles.openfreemap.org/planet'
-      });
       map.addLayer({
         id: '3d-buildings',
-        source: 'openfreemap',
+        source: src,
         'source-layer': 'building',
         type: 'fill-extrusion',
-        minzoom: 14,
+        minzoom: 14.5,
         filter: ['!=', ['get', 'hide_3d'], true],
         paint: {
           'fill-extrusion-color': [
@@ -1439,12 +1411,12 @@
           ],
           'fill-extrusion-height': [
             'interpolate', ['linear'], ['zoom'],
-            14, 0,
+            14.5, 0,
             15, ['coalesce', ['get', 'render_height'], 0]
           ],
           'fill-extrusion-base': [
             'interpolate', ['linear'], ['zoom'],
-            14, 0,
+            14.5, 0,
             15, ['coalesce', ['get', 'render_min_height'], 0]
           ],
           'fill-extrusion-opacity': 0.85
@@ -1478,28 +1450,21 @@
     if (!map) return;
     state.tileLayer = name;
     if (year) state.satelliteYear = year;
-    currentStyle = name;
-    const container = map.getContainer();
-    container.classList.remove('nb-night');
+    baseLayerAdded = false;
 
-    const style = buildStyle(name, state.satelliteYear);
-    try {
-      map.setStyle(style);
-    } catch (e) { return; }
+    if (name === 'satellite') {
+      map.setStyle(buildRasterStyle('satellite', state.satelliteYear));
+      state.theme = 'night';
+    } else {
+      const styleUrl = name === 'night' ? VECTOR_STYLES.night : VECTOR_STYLES.day;
+      map.setStyle(styleUrl);
+      state.theme = name === 'night' ? 'night' : 'day';
+    }
 
     map.once('styledata', function () {
+      baseLayerAdded = true;
       add3DLayer();
     });
-
-    if (name === 'night') {
-      container.classList.add('nb-night');
-      state.theme = 'night';
-    } else if (name === 'satellite') {
-      container.classList.add('nb-night');
-      state.theme = 'day';
-    } else {
-      state.theme = 'day';
-    }
 
     document.documentElement.setAttribute('data-theme', state.theme);
     applyThemeUI();
@@ -1583,13 +1548,22 @@
     if (m) { try { m.remove(); } catch (e) {} }
   }
 
-  function clearRouteLayers() {
-    routeLayers.forEach(function (l) { try { l.remove(); } catch (e) {} });
+  function clearAllRoutes() {
+    routeLayers.forEach(function (l) {
+      try {
+        if (map.getLayer(l.layerId)) map.removeLayer(l.layerId);
+        if (map.getSource(l.id)) map.removeSource(l.id);
+      } catch (e) {}
+    });
     routeLayers = [];
     removeMarker(routeFromMarker); routeFromMarker = null;
     removeMarker(routeToMarker); routeToMarker = null;
     removeMarker(busMarker); busMarker = null;
     if (busAnimId) { cancelAnimationFrame(busAnimId); busAnimId = null; }
+    routeMeta = null;
+    $('#routeSummary').classList.add('hidden');
+    $('#routeSteps').innerHTML = '';
+    $('#btnGo').classList.add('hidden');
   }
 
   function addLine(coords, color, width, dash) {
@@ -1616,6 +1590,7 @@
         map.setPaintProperty(l.layerId, 'line-color', profileColor(state.profile));
         const dash = profileDash(state.profile);
         if (dash) map.setPaintProperty(l.layerId, 'line-dasharray', dash);
+        else map.setPaintProperty(l.layerId, 'line-dasharray', null);
       }
     });
   }
@@ -1679,7 +1654,7 @@
     box.innerHTML = state.history.map((h, i) =>
       '<span class="chip">' +
         '<i class="fa-solid fa-clock-rotate-left" style="opacity:.6;font-size:10px;"></i>' +
-        '<span class="chip-label">' + esc(h.label) + '</span>' +
+        '<span class="chip-label" data-hist="' + i + '">' + esc(h.label) + '</span>' +
         '<button class="chip-del" data-hdel="' + i + '" title="Удалить"><i class="fa-solid fa-xmark"></i></button>' +
       '</span>'
     ).join('');
@@ -1785,8 +1760,10 @@
   function clearMeasure() {
     measurePts = [];
     measureLineIds.forEach(function (id) {
-      if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
-      if (map.getSource(id)) map.removeSource(id);
+      try {
+        if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
+        if (map.getSource(id)) map.removeSource(id);
+      } catch (e) {}
     });
     measureLineIds = [];
     measureMarkers.forEach(function (m) { try { m.remove(); } catch (e) {} });
@@ -1800,8 +1777,10 @@
     const coords = measurePts.map(p => [p.lng, p.lat]);
     if (coords.length < 2) return;
     measureLineIds.forEach(function (id) {
-      if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
-      if (map.getSource(id)) map.removeSource(id);
+      try {
+        if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
+        if (map.getSource(id)) map.removeSource(id);
+      } catch (e) {}
     });
     measureLineIds = [];
     const id = 'measure-' + Date.now();
@@ -1972,11 +1951,13 @@
     } catch (e) { return null; }
   }
 
-  async function fetchPhoton(q, lat, lng) {
+  async function fetchPhoton(q, lat, lng, limit) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 6000);
     try {
-      const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&lat=' + lat.toFixed(6) + '&lon=' + lng.toFixed(6) + '&limit=20&lang=ru';
+      const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) +
+        '&lat=' + lat.toFixed(6) + '&lon=' + lng.toFixed(6) +
+        '&limit=' + (limit || 20) + '&lang=ru';
       const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
       clearTimeout(timer);
       if (!res.ok) return [];
@@ -2004,14 +1985,14 @@
     shop: { label: 'Продукты', icon: 'fa-basket-shopping', color: '#2b6cb0', query: 'supermarket' },
     food: { label: 'Кафе и еда', icon: 'fa-mug-saucer', color: '#e59a24', query: 'cafe' },
     fuel: { label: 'АЗС', icon: 'fa-gas-pump', color: '#6b7280', query: 'gas station' },
-    park: { label: 'Парки', icon: 'fa-tree', color: '#0e9f6e', query: 'park' },
+    park: { label: 'Музеи и парки', icon: 'fa-tree', color: '#0e9f6e', query: 'museum park' },
     pharmacy: { label: 'Аптеки', icon: 'fa-prescription-bottle-medical', color: '#d64545', query: 'pharmacy' },
     bus: { label: 'Остановки', icon: 'fa-bus', color: '#4d9fe0', query: 'bus stop' }
   };
 
   let poiToken = 0;
   async function loadPOI() {
-    if (!map || map.getZoom() < 15) { clearPOIMarkers(); return; }
+    if (!map || map.getZoom() < 14) { clearPOIMarkers(); return; }
     const center = map.getCenter();
     const key = center.lat.toFixed(3) + '|' + center.lng.toFixed(3);
     if (poiCache.has(key)) { renderPOIMarkers(poiCache.get(key)); return; }
@@ -2021,7 +2002,7 @@
     for (let i = 0; i < cats.length; i++) {
       const cat = POI_CATS[cats[i]];
       try {
-        const res = await fetchPhoton(cat.query, center.lat, center.lng);
+        const res = await fetchPhoton(cat.query, center.lat, center.lng, 25);
         if (myToken !== poiToken) return;
         res.forEach(function (p) { p.cat = cat; p.catKey = cats[i]; });
         all.push.apply(all, res);
@@ -2032,7 +2013,7 @@
       const k = p.lat.toFixed(4) + '|' + p.lng.toFixed(4);
       if (seen.has(k)) return false;
       seen.add(k);
-      return p.dist <= 2000;
+      return p.dist <= 4000;
     }).sort(function (a, b) { return a.dist - b.dist; }).slice(0, 30);
     poiCache.set(key, filtered);
     if (myToken === poiToken) renderPOIMarkers(filtered);
@@ -2198,6 +2179,7 @@
     btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Строим...';
 
     try {
+      clearAllRoutes();
       if (state.profile === 'metro' || state.profile === 'bus') {
         await buildTransitRoute(fromP, toP);
       } else {
@@ -2235,7 +2217,6 @@
       steps: (route.legs && route.legs[0] && route.legs[0].steps) || [],
       usedFallback, profile: state.profile
     };
-    clearRouteLayers();
     const latlngs = pts.map(p => [p.lng, p.lat]);
     addOutlineLine(latlngs);
     addLine(latlngs, profileColor(state.profile), 6, profileDash(state.profile));
@@ -2249,12 +2230,25 @@
 
   async function buildTransitRoute(fromP, toP) {
     const isMetro = state.profile === 'metro';
-    const q = isMetro ? 'метро' : 'автобусная остановка';
-    const nearFrom = await fetchPhoton(q, fromP.lat, fromP.lng);
-    const nearTo = await fetchPhoton(q, toP.lat, toP.lng);
-    const startStation = nearFrom[0] || null;
-    const endStation = nearTo[0] || null;
-    if (!startStation || !endStation) { toast('Не удалось найти станции ' + (isMetro ? 'метро' : 'автобуса') + ' рядом'); return; }
+    let q1, q2;
+    if (isMetro) { q1 = 'метро'; q2 = 'метро'; }
+    else { q1 = 'остановка'; q2 = 'автобусная'; }
+
+    let nearFrom = await fetchPhoton(q1, fromP.lat, fromP.lng, 5);
+    let nearTo = await fetchPhoton(q2, toP.lat, toP.lng, 5);
+    if (!nearFrom.length && !isMetro) nearFrom = await fetchPhoton('автобусная', fromP.lat, fromP.lng, 5);
+    if (!nearTo.length && !isMetro) nearTo = await fetchPhoton('остановка', toP.lat, toP.lng, 5);
+
+    let startStation = nearFrom[0] || null;
+    let endStation = nearTo[0] || null;
+
+    if (!startStation && !isMetro) startStation = await snapToRoad(fromP.lat, fromP.lng);
+    if (!endStation && !isMetro) endStation = await snapToRoad(toP.lat, toP.lng);
+
+    if (!startStation || !endStation) {
+      toast('Не удалось найти ' + (isMetro ? 'станции метро' : 'остановки') + ' рядом с точками');
+      return;
+    }
 
     const walkFrom = await tryFetchRoute('foot', fromP, { lat: startStation.lat, lng: startStation.lng });
     const transit = await tryFetchRoute('driving', { lat: startStation.lat, lng: startStation.lng }, { lat: endStation.lat, lng: endStation.lng });
@@ -2268,7 +2262,6 @@
     if (!legs.length) { toast('Не удалось построить комбинированный маршрут'); return; }
 
     let totalDist = 0, totalDur = 0;
-    clearRouteLayers();
     const allPts = [];
     legs.forEach(function (leg) {
       const coords = (leg.route.geometry && leg.route.geometry.coordinates) || [];
@@ -2362,8 +2355,8 @@
     else if (type === 'turn' || type === 'end of road') {
       if (mod === 'left') { text = isFoot ? 'Поверните налево на пешеходную дорожку' : 'Поверните налево'; icon = 'fa-arrow-left'; }
       else if (mod === 'right') { text = isFoot ? 'Поверните направо на пешеходную дорожку' : 'Поверните направо'; icon = 'fa-arrow-right'; }
-      else if (mod === 'slight left') { text = isFoot ? 'Плавно поверните налево' : 'Плавно поверните налево'; icon = 'fa-arrow-left'; }
-      else if (mod === 'slight right') { text = isFoot ? 'Плавно поверните направо' : 'Плавно поверните направо'; icon = 'fa-arrow-right'; }
+      else if (mod === 'slight left') { text = 'Плавно поверните налево'; icon = 'fa-arrow-left'; }
+      else if (mod === 'slight right') { text = 'Плавно поверните направо'; icon = 'fa-arrow-right'; }
       else if (mod === 'sharp left') { text = 'Резко поверните налево'; icon = 'fa-arrow-left'; }
       else if (mod === 'sharp right') { text = 'Резко поверните направо'; icon = 'fa-arrow-right'; }
       else if (mod === 'uturn') { text = 'Развернитесь'; icon = 'fa-rotate-left'; }
@@ -2403,7 +2396,7 @@
         '<div class="rs-prof"><i class="fa-solid ' + PROFILE_ICON[p] + '"></i></div>' +
       '</div>';
     if (routeMeta.steps && routeMeta.steps.length) {
-      steps.innerHTML = routeMeta.steps.map(function (s, i) {
+      steps.innerHTML = routeMeta.steps.map(function (s) {
         const info = maneuverInfo(s);
         const sub = (s.name ? s.name : 'Без названия') + ' · ' + fmtDist(s.distance);
         return '<div class="step"><div class="step-ico"><i class="fa-solid ' + info.icon + '"></i></div><div><div class="step-title">' + esc(info.text) + '</div><div class="step-sub">' + esc(sub) + '</div></div></div>';
@@ -2520,6 +2513,106 @@
     let acc = 0;
     for (let i = 0; i < idx; i++) acc += routeMeta.steps[i].distance || 0;
     return acc;
+  }
+
+  async function loadNearby(catId) {
+    if (!map) return;
+    const cat = POI_CATS[catId];
+    if (!cat) return;
+    $$('.nearby-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.cat === catId); });
+    const center = map.getCenter();
+    const box = $('#searchResults');
+    box.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i>Ищем ближайшие места...</div>';
+    const results = await fetchPhoton(cat.query, center.lat, center.lng, 25);
+    const top = results.sort(function (a, b) { return a.dist - b.dist; }).slice(0, 25);
+    if (!top.length) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-location-dot"></i>Ничего не найдено.<br>Попробуйте другую категорию или переместите карту.<br><button class="retry-btn" data-retry-cat="' + catId + '"><i class="fa-solid fa-rotate-right"></i> Повторить</button></div>';
+      return;
+    }
+    clearPOIMarkers();
+    top.forEach(function (p) { p.cat = cat; const el = createMarkerEl('<div class="poi-pin" style="background:' + cat.color + '"><i class="fa-solid ' + cat.icon + '"></i></div>', ''); const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).setPopup(new maplibregl.Popup({ maxWidth: '280px', offset: 20 }).setHTML(poiPopupHtml(p))).addTo(map); poiMarkers.push(m); });
+    box.innerHTML = top.map(function (p, i) {
+      return '<button class="res-item" data-poi="' + i + '"><span class="ri-ico"><i class="fa-solid ' + cat.icon + '"></i></span><span class="ri-body"><span class="ri-title">' + esc(p.name) + '</span><span class="ri-sub">' + esc(p.address || cat.label) + '</span></span><span class="ri-dist">' + fmtDist(p.dist) + '</span></button>';
+    }).join('');
+    box._poi = top;
+    try { const lngs = top.map(p => p.lng), lats = top.map(p => p.lat); map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 70, maxZoom: 16 }); } catch (e) {}
+    toast('Найдено мест: ' + top.length);
+  }
+
+  function bindUI() {
+    $('#btnTheme').addEventListener('click', function () {
+      if (state.tileLayer === 'night') applyTileLayer('day', null, true);
+      else applyTileLayer('night', null, true);
+      soundClick(); toast(state.theme === 'day' ? 'Дневной режим' : 'Ночной режим');
+    });
+    $('#btnSound').addEventListener('click', function () {
+      if (state.sound || state.voice) { state.sound = false; state.voice = false; stopSpeaking(); toast('Звук и голос отключены'); }
+      else { state.sound = true; state.voice = true; ensureAudio(); beep(760, 0.1, 'sine', 0.05); toast('Звук и голос включены'); }
+      applySoundUI(); saveState();
+    });
+    $$('.tab').forEach(function (tab) { tab.addEventListener('click', function () { switchTab(tab.dataset.tab); soundClick(); }); });
+    const searchInput = $('#searchInput');
+    const searchClear = $('#searchClear');
+    let searchTimer = null;
+    searchInput.addEventListener('input', function () {
+      clearTimeout(searchTimer);
+      const q = searchInput.value.trim();
+      searchClear.classList.toggle('hidden', q.length === 0);
+      clearPOIMarkers(); $$('.nearby-chip').forEach(c => c.classList.remove('active'));
+      if (q.length < 3) { renderSearchResults([]); return; }
+      searchTimer = setTimeout(async function () { const items = await nominatimSearch(q); renderSearchResults(items); }, 500);
+    });
+    searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); const q = searchInput.value.trim(); if (q.length >= 3) { clearTimeout(searchTimer); nominatimSearch(q).then(renderSearchResults); } } });
+    searchClear.addEventListener('click', function () { searchInput.value = ''; searchClear.classList.add('hidden'); renderSearchResults([]); searchInput.focus(); });
+    $('#clearHistoryBtn').addEventListener('click', function () { state.history = []; renderHistory(); saveState(); toast('История очищена'); });
+    setupAutocomplete($('#fromInput'), 'from');
+    setupAutocomplete($('#toInput'), 'to');
+    $('#fromInput').addEventListener('change', function () { if (!this.value.trim()) { state.from = null; removeMarker(fromMarker); fromMarker = null; } });
+    $('#toInput').addEventListener('change', function () { if (!this.value.trim()) { state.to = null; removeMarker(toMarker); toMarker = null; } });
+    $('#btnFromGeo').addEventListener('click', function () { locateMe(true); soundClick(); });
+    $('#btnSwap').addEventListener('click', function () {
+      const f = state.from, t = state.to; state.from = null; state.to = null;
+      $('#fromInput').value = ''; $('#toInput').value = '';
+      removeMarker(fromMarker); fromMarker = null; removeMarker(toMarker); toMarker = null;
+      if (t) setFromPoint(t); if (f) setToPoint(f);
+      soundClick(); if (state.from && state.to) buildRoute();
+    });
+    $$('.profile').forEach(function (p) {
+      p.addEventListener('click', function () {
+        if (state.profile === p.dataset.profile) return;
+        $$('.profile').forEach(x => x.classList.remove('active')); p.classList.add('active');
+        state.profile = p.dataset.profile; saveState();
+        clearAllRoutes();
+        soundClick();
+      });
+    });
+    $('#btnBuildRoute').addEventListener('click', buildRoute);
+    $('#btnGo').addEventListener('click', startNavigation);
+    $('#btnEndRoute').addEventListener('click', function () { endNavigation(false); });
+    $('#btnHome').addEventListener('click', function () {
+      if (state.home) { setToPoint(state.home); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
+      else { pickTarget = 'home'; toast('Нажмите на карту, чтобы задать адрес «Дом»'); if (isMobile()) closeSheet(); }
+      soundClick();
+    });
+    $('#btnWork').addEventListener('click', function () {
+      if (state.work) { setToPoint(state.work); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
+      else { pickTarget = 'work'; toast('Нажмите на карту, чтобы задать адрес «Работа»'); if (isMobile()) closeSheet(); }
+      soundClick();
+    });
+    $('#btnZoomIn').addEventListener('click', function () { map.zoomIn(); soundClick(); });
+    $('#btnZoomOut').addEventListener('click', function () { map.zoomOut(); soundClick(); });
+    $('#btn3D').addEventListener('click', toggle3D);
+    $('#btnLocate').addEventListener('click', function () { locateMe(true); soundClick(); });
+    $('#btnLayers').addEventListener('click', function () { toggleLayersPanel(); soundClick(); });
+    $('#btnMeasure').addEventListener('click', function () { toggleMeasure(); soundClick(); });
+    $('#btnMyPlaces').addEventListener('click', function () { switchTab('places'); if (isMobile()) openSheet(); soundClick(); });
+    $('#compassRose').addEventListener('click', function () { if (map) map.easeTo({ bearing: 0, duration: 600 }); soundClick(); });
+    $('#geoAllow').addEventListener('click', handleGeoAllowClick);
+    $('#geoLater').addEventListener('click', handleGeoLaterClick);
+    window.addEventListener('resize', function () {
+      if (!isMobile()) { $('#sidebar').classList.remove('open'); $('#backdrop').classList.remove('show'); }
+      const lp = $('#layersPanel'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); $('#btnLayers').classList.remove('active'); }
+    });
   }
 
   document.addEventListener('click', function (e) {
@@ -2650,112 +2743,7 @@
     if (catBtn) { loadNearby(catBtn.dataset.cat); soundClick(); return; }
   });
 
-  async function loadNearby(catId) {
-    if (!map) return;
-    const cat = POI_CATS[catId];
-    if (!cat) return;
-    $$('.nearby-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.cat === catId); });
-    const center = map.getCenter();
-    const box = $('#searchResults');
-    box.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i>Ищем ближайшие места...</div>';
-    const results = await fetchPhoton(cat.query, center.lat, center.lng);
-    const top = results.filter(function (p) { return p.dist <= 2500; }).sort(function (a, b) { return a.dist - b.dist; }).slice(0, 25);
-    if (!top.length) {
-      box.innerHTML = '<div class="empty"><i class="fa-solid fa-location-dot"></i>В радиусе 2 км ничего не найдено.<br>Попробуйте другую категорию.<br><button class="retry-btn" data-retry-cat="' + catId + '"><i class="fa-solid fa-rotate-right"></i> Повторить</button></div>';
-      return;
-    }
-    clearPOIMarkers();
-    top.forEach(function (p) { p.cat = cat; const el = createMarkerEl('<div class="poi-pin" style="background:' + cat.color + '"><i class="fa-solid ' + cat.icon + '"></i></div>', ''); const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).setPopup(new maplibregl.Popup({ maxWidth: '280px', offset: 20 }).setHTML(poiPopupHtml(p))).addTo(map); poiMarkers.push(m); });
-    box.innerHTML = top.map(function (p, i) {
-      return '<button class="res-item" data-poi="' + i + '"><span class="ri-ico"><i class="fa-solid ' + cat.icon + '"></i></span><span class="ri-body"><span class="ri-title">' + esc(p.name) + '</span><span class="ri-sub">' + esc(p.address || cat.label) + '</span></span><span class="ri-dist">' + fmtDist(p.dist) + '</span></button>';
-    }).join('');
-    box._poi = top;
-    try { const lngs = top.map(p => p.lng), lats = top.map(p => p.lat); map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 70, maxZoom: 16 }); } catch (e) {}
-    toast('Найдено мест: ' + top.length);
-  }
-
-  function bindUI() {
-    $('#btnTheme').addEventListener('click', function () {
-      if (state.tileLayer === 'night') applyTileLayer('day', null, true);
-      else applyTileLayer('night', null, true);
-      soundClick(); toast(state.theme === 'day' ? 'Дневной режим' : 'Ночной режим');
-    });
-    $('#btnSound').addEventListener('click', function () {
-      if (state.sound || state.voice) { state.sound = false; state.voice = false; stopSpeaking(); toast('Звук и голос отключены'); }
-      else { state.sound = true; state.voice = true; ensureAudio(); beep(760, 0.1, 'sine', 0.05); toast('Звук и голос включены'); }
-      applySoundUI(); saveState();
-    });
-    $$('.tab').forEach(function (tab) { tab.addEventListener('click', function () { switchTab(tab.dataset.tab); soundClick(); }); });
-    const searchInput = $('#searchInput');
-    const searchClear = $('#searchClear');
-    let searchTimer = null;
-    searchInput.addEventListener('input', function () {
-      clearTimeout(searchTimer);
-      const q = searchInput.value.trim();
-      searchClear.classList.toggle('hidden', q.length === 0);
-      clearPOIMarkers(); $$('.nearby-chip').forEach(c => c.classList.remove('active'));
-      if (q.length < 3) { renderSearchResults([]); return; }
-      searchTimer = setTimeout(async function () { const items = await nominatimSearch(q); renderSearchResults(items); }, 500);
-    });
-    searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); const q = searchInput.value.trim(); if (q.length >= 3) { clearTimeout(searchTimer); nominatimSearch(q).then(renderSearchResults); } } });
-    searchClear.addEventListener('click', function () { searchInput.value = ''; searchClear.classList.add('hidden'); renderSearchResults([]); searchInput.focus(); });
-    $('#clearHistoryBtn').addEventListener('click', function () { state.history = []; renderHistory(); saveState(); toast('История очищена'); });
-    setupAutocomplete($('#fromInput'), 'from');
-    setupAutocomplete($('#toInput'), 'to');
-    $('#fromInput').addEventListener('change', function () { if (!this.value.trim()) { state.from = null; removeMarker(fromMarker); fromMarker = null; } });
-    $('#toInput').addEventListener('change', function () { if (!this.value.trim()) { state.to = null; removeMarker(toMarker); toMarker = null; } });
-    $('#btnFromGeo').addEventListener('click', function () { locateMe(true); soundClick(); });
-    $('#btnSwap').addEventListener('click', function () {
-      const f = state.from, t = state.to; state.from = null; state.to = null;
-      $('#fromInput').value = ''; $('#toInput').value = '';
-      removeMarker(fromMarker); fromMarker = null; removeMarker(toMarker); toMarker = null;
-      if (t) setFromPoint(t); if (f) setToPoint(f);
-      soundClick(); if (state.from && state.to) buildRoute();
-    });
-    $$('.profile').forEach(function (p) {
-      p.addEventListener('click', function () {
-        $$('.profile').forEach(x => x.classList.remove('active')); p.classList.add('active');
-        state.profile = p.dataset.profile; saveState(); soundClick();
-        if (routeMeta) { clearRouteLayers(); routeMeta = null; $('#routeSummary').classList.add('hidden'); $('#routeSteps').innerHTML = ''; $('#btnGo').classList.add('hidden'); }
-      });
-    });
-    $('#btnBuildRoute').addEventListener('click', buildRoute);
-    $('#btnGo').addEventListener('click', startNavigation);
-    $('#btnEndRoute').addEventListener('click', function () { endNavigation(false); });
-    $('#btnHome').addEventListener('click', function () {
-      if (state.home) { setToPoint(state.home); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
-      else { pickTarget = 'home'; toast('Нажмите на карту, чтобы задать адрес «Дом»'); if (isMobile()) closeSheet(); }
-      soundClick();
-    });
-    $('#btnWork').addEventListener('click', function () {
-      if (state.work) { setToPoint(state.work); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
-      else { pickTarget = 'work'; toast('Нажмите на карту, чтобы задать адрес «Работа»'); if (isMobile()) closeSheet(); }
-      soundClick();
-    });
-    $('#btnZoomIn').addEventListener('click', function () { map.zoomIn(); soundClick(); });
-    $('#btnZoomOut').addEventListener('click', function () { map.zoomOut(); soundClick(); });
-    $('#btn3D').addEventListener('click', toggle3D);
-    $('#btnLocate').addEventListener('click', function () { locateMe(true); soundClick(); });
-    $('#btnLayers').addEventListener('click', function () { toggleLayersPanel(); soundClick(); });
-    $('#btnMeasure').addEventListener('click', function () { toggleMeasure(); soundClick(); });
-    $('#btnMyPlaces').addEventListener('click', function () { switchTab('places'); if (isMobile()) openSheet(); soundClick(); });
-    $('#compassRose').addEventListener('click', function () { if (map) map.easeTo({ bearing: 0, duration: 600 }); soundClick(); });
-    $('#geoAllow').addEventListener('click', handleGeoAllowClick);
-    $('#geoLater').addEventListener('click', handleGeoLaterClick);
-    window.addEventListener('resize', function () {
-      if (!isMobile()) { $('#sidebar').classList.remove('open'); $('#backdrop').classList.remove('show'); }
-      const lp = $('#layersPanel'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); $('#btnLayers').classList.remove('active'); }
-    });
-  }
-
-  function injectExtraStyles() {
-    const style = document.createElement('style');
-    style.textContent = '.maplibregl-popup-close-button{font-size:20px;padding:4px 8px;line-height:1;}';
-    document.head.appendChild(style);
-  }
-
   function boot() {
-    injectExtraStyles();
     errorTileUrl = generateErrorTile();
     loadState();
     applySoundUI();
