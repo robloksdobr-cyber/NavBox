@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>NavBox — навигатор и карта</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.1.2/dist/maplibre-gl.css">
 <style>
   :root{
     --radius: 16px;
@@ -13,9 +13,9 @@
   }
   html[data-theme="day"]{
     --bg:#ffffff;
-    --panel:rgba(255,255,255,.84);
+    --panel:rgba(255,255,255,.85);
     --panel-solid:#ffffff;
-    --panel2:rgba(243,245,248,.92);
+    --panel2:rgba(243,245,248,.93);
     --text:#1b1f24;
     --muted:#6b7280;
     --border:rgba(220,226,235,.9);
@@ -24,6 +24,8 @@
     --route-car:#2b6cb0;
     --route-bike:#0e9f6e;
     --route-foot:#e59a24;
+    --route-metro:#7c3aed;
+    --route-bus:#0d7a5f;
     --hover:rgba(0,0,0,.05);
     --shadow:0 8px 30px rgba(15,23,42,.16);
     --danger:#d64545;
@@ -32,9 +34,9 @@
   }
   html[data-theme="night"]{
     --bg:#14171c;
-    --panel:rgba(31,36,44,.86);
+    --panel:rgba(31,36,44,.87);
     --panel-solid:#1f242c;
-    --panel2:rgba(23,27,33,.92);
+    --panel2:rgba(23,27,33,.93);
     --text:#e7ecf3;
     --muted:#93a0b0;
     --border:rgba(58,66,80,.9);
@@ -43,6 +45,8 @@
     --route-car:#4d9fe0;
     --route-bike:#34d399;
     --route-foot:#f0b352;
+    --route-metro:#a78bfa;
+    --route-bus:#34d399;
     --hover:rgba(255,255,255,.06);
     --shadow:0 8px 30px rgba(0,0,0,.55);
     --danger:#e06464;
@@ -72,27 +76,32 @@
   }
 
   #map{ position:fixed; inset:0; z-index:0; background:var(--panel2); }
-  .leaflet-container{ font-family:var(--font); background:var(--panel2); }
-  .leaflet-control-attribution{
+  .maplibregl-map{ font-family:var(--font); }
+  .maplibregl-ctrl-attrib{
     background:var(--overlay) !important;
     color:var(--muted) !important;
     font-size:10px !important;
     border-radius:8px 0 0 0;
   }
-  .leaflet-control-attribution a{ color:var(--muted) !important; }
-  .leaflet-popup-content-wrapper{
+  .maplibregl-ctrl-attrib a{ color:var(--muted) !important; }
+  .maplibregl-popup-content{
     background:var(--panel-solid);
     color:var(--text);
     border-radius:14px;
     box-shadow:var(--shadow);
     padding:0;
+    font-family:var(--font);
   }
-  .leaflet-popup-content{ margin:0; width:280px !important; }
-  .leaflet-popup-tip{ background:var(--panel-solid); }
-  .leaflet-popup-close-button{ color:var(--muted) !important; padding:8px 8px 0 0 !important; }
+  .maplibregl-popup-tip{ background:var(--panel-solid); }
+  .maplibregl-popup-close-button{
+    color:var(--muted) !important;
+    font-size:20px;
+    padding:4px 8px;
+    line-height:1;
+  }
+  .maplibregl-popup-close-button:hover{ background:var(--hover); border-radius:8px; }
 
-  /* Ночной фильтр для тайлов Esri */
-  .nb-night .leaflet-tile-pane{
+  .nb-night .maplibregl-canvas{
     filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
     -webkit-filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
   }
@@ -248,23 +257,40 @@
   }
 
   .sec-title{
+    display:flex; align-items:center; justify-content:space-between;
     font-size:11.5px; font-weight:700; text-transform:uppercase;
     letter-spacing:.6px; color:var(--muted);
     margin:18px 0 8px 2px;
   }
+  .sec-title .clear-hist{
+    border:none; background:transparent; color:var(--accent);
+    font-size:11px; font-weight:700; text-transform:none; letter-spacing:0;
+    padding:2px 6px; border-radius:6px;
+  }
+  .sec-title .clear-hist:hover{ background:var(--hover); }
+
   .chips{ display:flex; flex-wrap:wrap; gap:6px; }
   .chip{
+    display:inline-flex; align-items:center; gap:4px;
     border:1px solid var(--border);
     background:var(--panel2);
     color:var(--text);
     font-size:12px;
-    padding:6px 11px;
+    padding:6px 10px;
     border-radius:20px;
     transition:background .13s;
     max-width:100%;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
   }
-  .chip:hover{ background:var(--hover); }
+  .chip .chip-label{
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    max-width:180px;
+  }
+  .chip .chip-del{
+    border:none; background:transparent; color:var(--muted);
+    font-size:12px; padding:0 2px; margin-left:2px; border-radius:4px;
+    line-height:1;
+  }
+  .chip .chip-del:hover{ color:var(--danger); background:var(--hover); }
 
   /* ============ МАРШРУТ ============ */
   .route-fields{
@@ -299,17 +325,17 @@
   .ac-list .res-item{ border-radius:0; }
   .ac-list .res-item + .res-item{ border-top:1px solid var(--border); }
 
-  .profiles{ display:flex; gap:6px; margin:12px 0; }
+  .profiles{ display:flex; gap:5px; margin:12px 0; flex-wrap:wrap; }
   .profile{
-    flex:1;
+    flex:1 1 0; min-width:60px;
     border:1px solid var(--border);
     background:var(--panel2);
     color:var(--muted);
     border-radius:11px;
-    padding:9px 4px;
-    font-size:12px;
+    padding:8px 3px;
+    font-size:11.5px;
     font-weight:600;
-    display:flex; align-items:center; justify-content:center; gap:6px;
+    display:flex; align-items:center; justify-content:center; gap:5px;
     transition:all .15s;
   }
   .profile i{ font-size:13px; }
@@ -549,9 +575,7 @@
     text-align:center;
     letter-spacing:.2px;
   }
-  .hud-speed{
-    display:flex; align-items:baseline; gap:4px;
-  }
+  .hud-speed{ display:flex; align-items:baseline; gap:4px; }
   .hud-speed span{ font-size:20px; font-weight:800; letter-spacing:-.4px; }
   .hud-speed small{ font-size:10.5px; color:var(--muted); font-weight:700; text-transform:uppercase; }
   .hud-acc{
@@ -567,7 +591,7 @@
   .layers-panel{
     position:fixed;
     z-index:1400;
-    width:160px;
+    width:180px;
     border-radius:14px;
     padding:6px;
     display:flex; flex-direction:column; gap:4px;
@@ -588,6 +612,19 @@
   .layer-item:hover{ background:var(--hover); }
   .layer-item.active{ background:var(--accent); color:var(--accent-ink); }
   .layer-item i{ width:16px; text-align:center; font-size:13px; }
+  .layer-sub{
+    display:flex; flex-wrap:wrap; gap:4px; padding:4px 6px 6px;
+  }
+  .year-chip{
+    border:1px solid var(--border);
+    background:var(--panel2);
+    color:var(--text);
+    font-size:10.5px;
+    font-weight:700;
+    padding:4px 8px;
+    border-radius:7px;
+  }
+  .year-chip.active{ background:var(--accent); color:var(--accent-ink); border-color:var(--accent); }
 
   /* ============ НИЖНЯЯ ШТОРКА ============ */
   #sheetOpen{
@@ -655,17 +692,10 @@
     animation:slideUp .28s cubic-bezier(.4,0,.2,1);
   }
   @keyframes slideUp{ from{ opacity:0; transform:translate(-50%,16px);} to{opacity:1; transform:translate(-50%,0);} }
-  .nav-stat{
-    flex:1;
-    text-align:center;
-    min-width:0;
-  }
+  .nav-stat{ flex:1; text-align:center; min-width:0; }
   .nav-stat .v{
     font-size:19px; font-weight:800; letter-spacing:-.4px;
-    line-height:1.15;
-    white-space:nowrap;
-    overflow:hidden;
-    text-overflow:ellipsis;
+    line-height:1.15; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
   }
   .nav-stat .l{
     font-size:10.5px; color:var(--muted); text-transform:uppercase;
@@ -734,9 +764,9 @@
   .pc-btn i{ font-size:12px; width:14px; text-align:center; }
 
   /* ============ МАРКЕРЫ ============ */
-  .nb-pin{ background:none !important; border:none !important; }
-  .nb-pin .pin{
-    width:30px; height:30px;
+  .nb-pin-wrap{ background:none !important; border:none !important; cursor:pointer; }
+  .nb-pin{
+    width:32px; height:32px;
     border-radius:50% 50% 50% 0;
     transform:rotate(-45deg);
     background:var(--pin-color, #ffcc00);
@@ -744,12 +774,11 @@
     box-shadow:0 3px 10px rgba(0,0,0,.35);
     border:2px solid #fff;
   }
-  .nb-pin .pin i{
+  .nb-pin i{
     transform:rotate(45deg);
     color:#1b1f24;
-    font-size:12px;
+    font-size:13px;
   }
-  .poi-pin-wrap{ background:none !important; border:none !important; }
   .poi-pin{
     width:30px; height:30px;
     border-radius:50%;
@@ -759,7 +788,6 @@
     box-shadow:0 2px 8px rgba(0,0,0,.35);
     font-size:13px;
   }
-  .nb-user{ background:none !important; border:none !important; }
   .user-marker{
     position:relative;
     width:42px; height:42px;
@@ -789,8 +817,18 @@
     70%{ transform:scale(2.1); opacity:0; }
     100%{ transform:scale(2.1); opacity:0; }
   }
+  .bus-marker{
+    width:34px; height:34px;
+    border-radius:9px;
+    background:#0d7a5f;
+    color:#fff;
+    display:flex; align-items:center; justify-content:center;
+    border:2px solid #fff;
+    box-shadow:0 2px 10px rgba(0,0,0,.4);
+    font-size:15px;
+  }
 
-  /* ============ МОДАЛЬНОЕ ОКНО ГЕОЛОКАЦИИ ============ */
+  /* ============ МОДАЛЬНОЕ ОКНО ============ */
   .geo-modal{
     position:fixed;
     inset:0;
@@ -820,27 +858,11 @@
     display:flex; align-items:center; justify-content:center;
     font-size:26px;
   }
-  .geo-modal-title{
-    font-size:18px;
-    font-weight:800;
-    margin:0 0 10px;
-    letter-spacing:-.2px;
-    line-height:1.3;
-  }
-  .geo-modal-text{
-    font-size:13.5px;
-    line-height:1.55;
-    color:var(--muted);
-    margin:0 0 22px;
-  }
-  .geo-modal-actions{
-    display:flex;
-    gap:10px;
-  }
+  .geo-modal-title{ font-size:18px; font-weight:800; margin:0 0 10px; letter-spacing:-.2px; line-height:1.3; }
+  .geo-modal-text{ font-size:13.5px; line-height:1.55; color:var(--muted); margin:0 0 22px; }
+  .geo-modal-actions{ display:flex; gap:10px; }
   .geo-modal-actions .btn-primary,
-  .geo-modal-actions .btn-ghost{
-    flex:1;
-  }
+  .geo-modal-actions .btn-ghost{ flex:1; }
 
   /* ============ АДАПТАЦИЯ ============ */
   @media (max-width: 1100px){
@@ -878,7 +900,7 @@
     .btn-end{ padding:11px 12px; font-size:12px; }
     #toast{ bottom:120px; }
     .brand{ font-size:17px; }
-    .layers-panel{ width:150px; }
+    .layers-panel{ width:165px; }
   }
   @media (max-width: 380px){
     .nav-stat .l{ font-size:8.5px; }
@@ -891,7 +913,6 @@
 
 <div id="map"></div>
 
-<!-- ================= БОКОВАЯ ПАНЕЛЬ ================= -->
 <aside class="sidebar glass" id="sidebar">
   <div class="brand-row">
     <div class="brand"><i class="fa-solid fa-compass"></i><span>NavBox</span></div>
@@ -910,14 +931,12 @@
 
   <div class="panel-body">
 
-    <!-- ПОИСК -->
     <section class="pane active" id="pane-search">
       <div class="search-box">
         <i class="fa-solid fa-magnifying-glass"></i>
         <input id="searchInput" type="text" placeholder="Адрес, место, организация" autocomplete="off" spellcheck="false">
         <button class="icon-btn sm hidden" id="searchClear" title="Очистить"><i class="fa-solid fa-xmark"></i></button>
       </div>
-
       <div class="nearby-row" id="nearbyRow">
         <button class="nearby-chip" data-cat="shop"><i class="fa-solid fa-basket-shopping"></i><span>Продукты</span></button>
         <button class="nearby-chip" data-cat="food"><i class="fa-solid fa-mug-saucer"></i><span>Кафе и еда</span></button>
@@ -926,15 +945,16 @@
         <button class="nearby-chip" data-cat="pharmacy"><i class="fa-solid fa-prescription-bottle-medical"></i><span>Аптеки</span></button>
         <button class="nearby-chip" data-cat="bus"><i class="fa-solid fa-bus"></i><span>Остановки</span></button>
       </div>
-
       <div class="results" id="searchResults"></div>
       <div id="searchHistoryBlock">
-        <div class="sec-title">История поиска</div>
+        <div class="sec-title">
+          <span>История поиска</span>
+          <button class="clear-hist" id="clearHistoryBtn">Очистить всю</button>
+        </div>
         <div class="chips" id="searchHistory"></div>
       </div>
     </section>
 
-    <!-- МАРШРУТ -->
     <section class="pane" id="pane-route">
       <div class="route-fields">
         <div class="rf-row">
@@ -954,6 +974,8 @@
         <button class="profile active" data-profile="driving"><i class="fa-solid fa-car"></i><span>Авто</span></button>
         <button class="profile" data-profile="foot"><i class="fa-solid fa-person-walking"></i><span>Пешком</span></button>
         <button class="profile" data-profile="bike"><i class="fa-solid fa-bicycle"></i><span>Велосипед</span></button>
+        <button class="profile" data-profile="metro"><i class="fa-solid fa-train-subway"></i><span>Метро</span></button>
+        <button class="profile" data-profile="bus"><i class="fa-solid fa-bus"></i><span>Автобус</span></button>
       </div>
 
       <button class="btn-primary" id="btnBuildRoute"><i class="fa-solid fa-route"></i> Построить маршрут</button>
@@ -966,7 +988,6 @@
       </div>
     </section>
 
-    <!-- МОИ МЕСТА -->
     <section class="pane" id="pane-places">
       <div class="sec-title" style="margin-top:6px;">Быстрый доступ</div>
       <button class="place-btn" id="btnHome">
@@ -983,7 +1004,6 @@
           <div class="pb-addr" id="workLabel">Адрес не задан</div>
         </div>
       </button>
-
       <div class="sec-title">Закладки</div>
       <div id="bookmarksList"></div>
     </section>
@@ -994,10 +1014,9 @@
 <div id="backdrop"></div>
 <button id="sheetOpen" title="Открыть панель"><i class="fa-solid fa-bars"></i></button>
 
-<!-- ================= HUD ================= -->
 <div class="hud" id="hud">
   <div class="hud-card glass">
-    <div class="compass-rose" id="compassRose" title="Нажмите, чтобы включить компас">
+    <div class="compass-rose" id="compassRose" title="Нажмите, чтобы выровнять карту на север">
       <span class="c c-n">С</span>
       <span class="c c-e">В</span>
       <span class="c c-s">Ю</span>
@@ -1014,25 +1033,29 @@
   </div>
 </div>
 
-<!-- ================= КНОПКИ КАРТЫ ================= -->
 <div class="map-controls">
   <button class="ctl" id="btnZoomIn" title="Приблизить"><i class="fa-solid fa-plus"></i></button>
   <button class="ctl" id="btnZoomOut" title="Отдалить"><i class="fa-solid fa-minus"></i></button>
   <div class="ctl-sep"></div>
+  <button class="ctl" id="btn3D" title="3D / 2D"><i class="fa-solid fa-cube"></i></button>
   <button class="ctl" id="btnLocate" title="Моё местоположение"><i class="fa-solid fa-location-crosshairs"></i></button>
   <button class="ctl" id="btnLayers" title="Слои карты"><i class="fa-solid fa-layer-group"></i></button>
   <button class="ctl" id="btnMeasure" title="Линейка"><i class="fa-solid fa-ruler"></i></button>
   <button class="ctl" id="btnMyPlaces" title="Мои места"><i class="fa-solid fa-bookmark"></i></button>
 </div>
 
-<!-- ================= ПАНЕЛЬ СЛОЁВ ================= -->
 <div class="layers-panel glass hidden" id="layersPanel">
-  <button class="layer-item active" data-layer="day"><i class="fa-solid fa-map"></i><span>Схема</span></button>
-  <button class="layer-item" data-layer="night"><i class="fa-solid fa-moon"></i><span>Ночь</span></button>
+  <button class="layer-item active" data-layer="day"><i class="fa-solid fa-map"></i><span>Дневная схема</span></button>
+  <button class="layer-item" data-layer="night"><i class="fa-solid fa-moon"></i><span>Ночная схема</span></button>
   <button class="layer-item" data-layer="satellite"><i class="fa-solid fa-satellite"></i><span>Спутник</span></button>
+  <div class="layer-sub hidden" id="yearSub">
+    <button class="year-chip active" data-year="now">2026 (Сейчас)</button>
+    <button class="year-chip" data-year="2021">2021</button>
+    <button class="year-chip" data-year="2017">2017</button>
+    <button class="year-chip" data-year="2014">2014</button>
+  </div>
 </div>
 
-<!-- ================= НАВИГАЦИЯ ================= -->
 <div class="nav-top glass hidden" id="navTop">
   <div class="nav-icon" id="navIcon"><i class="fa-solid fa-arrow-up"></i></div>
   <div class="nav-text">
@@ -1057,12 +1080,11 @@
   <button class="btn-end" id="btnEndRoute"><i class="fa-solid fa-xmark"></i><span>Завершить</span></button>
 </div>
 
-<!-- ================= МОДАЛЬНОЕ ОКНО ГЕОЛОКАЦИИ ================= -->
 <div class="geo-modal hidden" id="geoModal">
   <div class="geo-modal-card glass">
     <div class="geo-modal-icon"><i class="fa-solid fa-location-crosshairs"></i></div>
     <h2 class="geo-modal-title">Включить определение местоположения?</h2>
-    <p class="geo-modal-text" id="geoModalText">Чтобы показывать ваше положение на карте и мгновенно строить маршруты от вашего дома, разрешите доступ к геолокации.</p>
+    <p class="geo-modal-text" id="geoModalText">Чтобы показывать ваше положение на карте и мгновенно строить маршруты от вашего дома, разрешите доступ к геолокации и датчику компаса.</p>
     <div class="geo-modal-actions">
       <button class="btn-primary" id="geoAllow"><i class="fa-solid fa-check"></i> Разрешить</button>
       <button class="btn-ghost" id="geoLater">Позже</button>
@@ -1072,14 +1094,11 @@
 
 <div id="toast"></div>
 
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/maplibre-gl@4.1.2/dist/maplibre-gl.js"></script>
 <script>
 (function () {
   'use strict';
 
-  /* =========================================================
-     УТИЛИТЫ
-     ========================================================= */
   const $ = (s, r) => (r || document).querySelector(s);
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 
@@ -1112,8 +1131,7 @@
   function validCoord(lat, lng) {
     const la = parseFloat(lat);
     const lo = parseFloat(lng);
-    return !isNaN(la) && !isNaN(lo) &&
-      la >= -90 && la <= 90 && lo >= -180 && lo <= 180;
+    return !isNaN(la) && !isNaN(lo) && la >= -90 && la <= 90 && lo >= -180 && lo <= 180;
   }
 
   function fmtDist(m) {
@@ -1139,33 +1157,32 @@
     return h + ':' + m;
   }
 
-  const PROFILE_ICON = { driving: 'fa-car', foot: 'fa-person-walking', bike: 'fa-bicycle' };
-  const PROFILE_NAME = { driving: 'Авто', foot: 'Пешком', bike: 'Велосипед' };
+  const PROFILE_ICON = {
+    driving: 'fa-car', foot: 'fa-person-walking', bike: 'fa-bicycle',
+    metro: 'fa-train-subway', bus: 'fa-bus'
+  };
+  const PROFILE_NAME = {
+    driving: 'Авто', foot: 'Пешком', bike: 'Велосипед',
+    metro: 'Метро', bus: 'Автобус'
+  };
 
   function profileColor(p) {
-    if (state.theme === 'night') {
-      if (p === 'bike') return '#34d399';
-      if (p === 'foot') return '#f0b352';
-      return '#4d9fe0';
-    }
-    if (p === 'bike') return '#0e9f6e';
-    if (p === 'foot') return '#e59a24';
-    return '#2b6cb0';
+    if (p === 'foot') return state.theme === 'night' ? '#f0b352' : '#e59a24';
+    if (p === 'bike') return state.theme === 'night' ? '#34d399' : '#0e9f6e';
+    if (p === 'metro') return state.theme === 'night' ? '#a78bfa' : '#7c3aed';
+    if (p === 'bus') return state.theme === 'night' ? '#34d399' : '#0d7a5f';
+    return state.theme === 'night' ? '#4d9fe0' : '#2b6cb0';
   }
-  function profileDash(p) {
-    return p === 'foot' ? '7 9' : null;
-  }
+  function profileDash(p) { return p === 'foot' ? [2, 2] : null; }
 
-  /* =========================================================
-     СОСТОЯНИЕ И ХРАНИЛИЩЕ
-     ========================================================= */
-  const STORAGE_KEY = 'navbox_state_v3';
+  const STORAGE_KEY = 'navbox_state_v4';
   const GEO_GRANTED_KEY = 'navbox_geoGranted';
   const GEO_ASKED_KEY = 'navbox_geoAsked';
 
   const state = {
     theme: 'day',
     tileLayer: 'day',
+    satelliteYear: 'now',
     sound: true,
     voice: true,
     history: [],
@@ -1180,6 +1197,7 @@
   let geoGranted = false;
   let userCoords = null;
   let geoWatchId = null;
+  let compassActive = false;
 
   function loadState() {
     try {
@@ -1189,53 +1207,33 @@
       if (!d || typeof d !== 'object') return;
       if (d.theme === 'day' || d.theme === 'night') state.theme = d.theme;
       if (d.tileLayer === 'day' || d.tileLayer === 'night' || d.tileLayer === 'satellite') state.tileLayer = d.tileLayer;
+      if (d.satelliteYear === 'now' || d.satelliteYear === '2021' || d.satelliteYear === '2017' || d.satelliteYear === '2014') state.satelliteYear = d.satelliteYear;
       if (typeof d.sound === 'boolean') state.sound = d.sound;
       if (typeof d.voice === 'boolean') state.voice = d.voice;
       if (Array.isArray(d.history)) state.history = d.history.slice(0, 12);
       if (d.home && validCoord(d.home.lat, d.home.lng)) state.home = d.home;
       if (d.work && validCoord(d.work.lat, d.work.lng)) state.work = d.work;
-      if (Array.isArray(d.bookmarks)) {
-        state.bookmarks = d.bookmarks.filter(b => b && validCoord(b.lat, b.lng));
-      }
+      if (Array.isArray(d.bookmarks)) state.bookmarks = d.bookmarks.filter(b => b && validCoord(b.lat, b.lng));
       if (d.profile && PROFILE_ICON[d.profile]) state.profile = d.profile;
-    } catch (e) {
-      console.warn('NavBox: не удалось прочитать сохранённые настройки', e);
-    }
+    } catch (e) { /* беззвучно */ }
   }
 
   function saveState() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        theme: state.theme,
-        tileLayer: state.tileLayer,
-        sound: state.sound,
-        voice: state.voice,
-        history: state.history,
-        home: state.home,
-        work: state.work,
-        bookmarks: state.bookmarks,
-        profile: state.profile
+        theme: state.theme, tileLayer: state.tileLayer, satelliteYear: state.satelliteYear,
+        sound: state.sound, voice: state.voice, history: state.history,
+        home: state.home, work: state.work, bookmarks: state.bookmarks, profile: state.profile
       }));
-    } catch (e) {
-      console.warn('NavBox: не удалось сохранить настройки', e);
-    }
+    } catch (e) { /* беззвучно */ }
   }
-
-  function saveGeoGranted() {
-    try { localStorage.setItem(GEO_GRANTED_KEY, '1'); } catch (e) { /* беззвучно */ }
-  }
-  function saveGeoAsked() {
-    try { localStorage.setItem(GEO_ASKED_KEY, '1'); } catch (e) { /* беззвучно */ }
-  }
+  function saveGeoGranted() { try { localStorage.setItem(GEO_GRANTED_KEY, '1'); } catch (e) {} }
+  function saveGeoAsked() { try { localStorage.setItem(GEO_ASKED_KEY, '1'); } catch (e) {} }
 
   setInterval(saveState, 30000);
   window.addEventListener('beforeunload', saveState);
 
-  /* =========================================================
-     ЗВУК И ГОЛОС
-     ========================================================= */
   let audioCtx = null;
-
   function ensureAudio() {
     try {
       if (!audioCtx) {
@@ -1247,7 +1245,6 @@
       return audioCtx;
     } catch (e) { return null; }
   }
-
   function beep(freq, dur, type, gain) {
     if (!state.sound) return;
     const ctx = ensureAudio();
@@ -1259,13 +1256,10 @@
       osc.frequency.value = freq || 880;
       g.gain.setValueAtTime(gain || 0.05, ctx.currentTime);
       g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + (dur || 0.12));
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start();
-      osc.stop(ctx.currentTime + (dur || 0.12) + 0.02);
-    } catch (e) { /* беззвучно */ }
+      osc.connect(g); g.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + (dur || 0.12) + 0.02);
+    } catch (e) {}
   }
-
   function soundClick() { beep(660, 0.06, 'triangle', 0.03); }
   function soundRouteStart() { beep(520, 0.12, 'sine', 0.06); setTimeout(() => beep(780, 0.16, 'sine', 0.06), 130); }
   function soundTurn() { beep(920, 0.1, 'sine', 0.06); setTimeout(() => beep(1180, 0.12, 'sine', 0.05), 110); }
@@ -1276,34 +1270,23 @@
       return list.find(v => v.lang && v.lang.toLowerCase().indexOf('ru') === 0) || null;
     } catch (e) { return null; }
   }
-
   if ('speechSynthesis' in window) {
-    try { window.speechSynthesis.onvoiceschanged = function () { pickRuVoice(); }; } catch (e) { /* беззвучно */ }
+    try { window.speechSynthesis.onvoiceschanged = function () { pickRuVoice(); }; } catch (e) {}
   }
-
   function speak(text) {
     if (!state.voice) return;
     if (!('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ru-RU';
-      u.rate = 1;
-      u.pitch = 1;
-      u.volume = 1;
+      u.lang = 'ru-RU'; u.rate = 1; u.pitch = 1; u.volume = 1;
       const v = pickRuVoice();
       if (v) u.voice = v;
       window.speechSynthesis.speak(u);
-    } catch (e) { /* беззвучно */ }
+    } catch (e) {}
   }
+  function stopSpeaking() { try { window.speechSynthesis.cancel(); } catch (e) {} }
 
-  function stopSpeaking() {
-    try { window.speechSynthesis.cancel(); } catch (e) { /* беззвучно */ }
-  }
-
-  /* =========================================================
-     УВЕДОМЛЕНИЯ
-     ========================================================= */
   let toastTimer = null;
   function toast(msg) {
     const el = $('#toast');
@@ -1313,117 +1296,215 @@
     toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
   }
 
-  /* =========================================================
-     ГЕНЕРАЦИЯ ERROR TILE
-     ========================================================= */
   let errorTileUrl = '';
-
   function generateErrorTile() {
     try {
       const c = document.createElement('canvas');
-      c.width = 256;
-      c.height = 256;
+      c.width = 256; c.height = 256;
       const ctx = c.getContext('2d');
-
-      ctx.fillStyle = '#e8ebef';
-      ctx.fillRect(0, 0, 256, 256);
-
-      ctx.strokeStyle = '#d0d5dc';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(0.5, 0.5, 255, 255);
-
+      ctx.fillStyle = '#e8ebef'; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = '#d0d5dc'; ctx.lineWidth = 1; ctx.strokeRect(0.5, 0.5, 255, 255);
       ctx.fillStyle = '#b8c0ca';
-      ctx.beginPath();
-      ctx.arc(128, 96, 26, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = '#e8ebef';
-      ctx.fillRect(124, 82, 8, 20);
-      ctx.beginPath();
-      ctx.arc(128, 110, 4, 0, Math.PI * 2);
-      ctx.fill();
-
+      ctx.beginPath(); ctx.arc(128, 96, 26, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#e8ebef'; ctx.fillRect(124, 82, 8, 20);
+      ctx.beginPath(); ctx.arc(128, 110, 4, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = '#9aa2ad';
       ctx.font = 'bold 15px "Segoe UI", Roboto, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText('Нет снимка', 128, 152);
       ctx.font = '13px "Segoe UI", Roboto, sans-serif';
       ctx.fillText('для этого масштаба', 128, 174);
-
       return c.toDataURL('image/png');
-    } catch (e) {
-      return '';
-    }
+    } catch (e) { return ''; }
   }
 
-  /* =========================================================
-     КАРТА И СЛОИ ESRI
-     ========================================================= */
   let map = null;
-  let streetLayer = null;
-  let satelliteLayer = null;
+  let currentStyle = 'day';
+  let baseLayerId = null;
+  let is3D = false;
+  let poiCache = new Map();
+  let poiMarkers = [];
+  let poiLoadToken = 0;
 
-  const TILE_OPTIONS = {
-    maxNativeZoom: 17,
-    maxZoom: 20,
-    attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap'
-  };
+  const TILE_OPTIONS = { maxNativeZoom: 17, maxZoom: 20 };
+
+  function tileUrlFor(name, year) {
+    if (name === 'day') return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    if (name === 'night') return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+    if (name === 'satellite') {
+      if (year === '2021') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/1034/{z}/{y}/{x}';
+      if (year === '2017') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/6477/{z}/{y}/{x}';
+      if (year === '2014') return 'https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/10/{z}/{y}/{x}';
+      return 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+    }
+    return '';
+  }
+
+  function buildStyle(name, year) {
+    const night = name === 'night';
+    const sat = name === 'satellite';
+    const baseUrl = tileUrlFor(name, year);
+    const attributions = '&copy; Esri, HERE, Garmin, OpenStreetMap';
+
+    return {
+      version: 8,
+      sources: {
+        base: {
+          type: 'raster',
+          tiles: [baseUrl],
+          tileSize: 256,
+          maxzoom: 20,
+          attribution: attributions
+        }
+      },
+      layers: [
+        { id: 'background', type: 'background', paint: { 'background-color': night ? '#14171c' : '#f3f5f8' } },
+        {
+          id: 'base-tiles',
+          type: 'raster',
+          source: 'base',
+          minzoom: 0,
+          maxzoom: 20,
+          paint: { 'raster-opacity': 1 }
+        }
+      ]
+    };
+  }
 
   function initMap() {
-    map = L.map('map', {
-      zoomControl: false,
+    const container = $('#map');
+    map = new maplibregl.Map({
+      container: container,
+      style: buildStyle(state.tileLayer, state.satelliteYear),
+      center: [37.618423, 55.751244],
+      zoom: 12,
+      pitch: 0,
+      bearing: 0,
+      maxPitch: 85,
       attributionControl: true,
-      preferCanvas: false
-    }).setView([55.751244, 37.618423], 12);
+      maplibreLogo: false,
+      touchZoomRotate: true,
+      touchPitch: true,
+      dragRotate: true,
+      pitchWithRotate: true
+    });
 
-    streetLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      Object.assign({}, TILE_OPTIONS, {
-        errorTileUrl: errorTileUrl,
-        attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap'
-      })
-    );
+    map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+    map.addControl(new maplibregl.ScaleControl({ maxWidth: 100, unit: 'metric' }), 'bottom-left');
 
-    satelliteLayer = L.tileLayer(
-      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      Object.assign({}, TILE_OPTIONS, {
-        errorTileUrl: errorTileUrl,
-        attribution: '&copy; Esri, Maxar, Earthstar Geographics'
-      })
-    );
+    map.on('load', function () {
+      add3DLayer();
+      if (state.theme === 'night') container.classList.add('nb-night');
+      if (state.tileLayer === 'satellite') container.classList.add('nb-night');
+      applyThemeUI();
+    });
 
-    applyTileLayer(state.tileLayer, false);
+    map.on('zoom', function () {
+      const z = map.getZoom();
+      if (z >= 15 && !is3D && state.tileLayer !== 'satellite') {
+        enable3DAuto();
+      }
+      if (z >= 15) {
+        loadPOI();
+      }
+    });
+
+    map.on('moveend', function () {
+      if (map.getZoom() >= 15) loadPOI();
+    });
 
     map.on('click', onMapClick);
-    window.addEventListener('resize', () => { if (map) map.invalidateSize(); });
+
+    window.addEventListener('resize', () => { if (map) map.resize(); });
   }
 
-  function applyTileLayer(name, save) {
+  function add3DLayer() {
+    if (!map || map.getSource('openfreemap')) return;
+    try {
+      map.addSource('openfreemap', {
+        type: 'vector',
+        url: 'https://tiles.openfreemap.org/planet'
+      });
+      map.addLayer({
+        id: '3d-buildings',
+        source: 'openfreemap',
+        'source-layer': 'building',
+        type: 'fill-extrusion',
+        minzoom: 14,
+        filter: ['!=', ['get', 'hide_3d'], true],
+        paint: {
+          'fill-extrusion-color': [
+            'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 0],
+            0, '#d9dfe8', 40, '#bcc6d4', 100, '#9aabc0', 200, '#7d93ad'
+          ],
+          'fill-extrusion-height': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            15, ['coalesce', ['get', 'render_height'], 0]
+          ],
+          'fill-extrusion-base': [
+            'interpolate', ['linear'], ['zoom'],
+            14, 0,
+            15, ['coalesce', ['get', 'render_min_height'], 0]
+          ],
+          'fill-extrusion-opacity': 0.85
+        }
+      });
+    } catch (e) { console.warn('NavBox: не удалось добавить 3D-слой', e); }
+  }
+
+  function enable3DAuto() {
+    if (!map || is3D) return;
+    if (!map.getLayer('3d-buildings')) return;
+    is3D = true;
+    $('#btn3D').classList.add('active');
+    map.easeTo({ pitch: 50, bearing: map.getBearing(), duration: 600 });
+  }
+
+  function toggle3D() {
     if (!map) return;
+    if (!map.getLayer('3d-buildings')) {
+      add3DLayer();
+      setTimeout(function () { if (map.getLayer('3d-buildings')) toggle3D(); }, 300);
+      return;
+    }
+    is3D = !is3D;
+    $('#btn3D').classList.toggle('active', is3D);
+    map.easeTo({ pitch: is3D ? 50 : 0, duration: 700 });
+    soundClick();
+  }
+
+  function applyTileLayer(name, year, save) {
+    if (!map) return;
+    state.tileLayer = name;
+    if (year) state.satelliteYear = year;
+    currentStyle = name;
     const container = map.getContainer();
     container.classList.remove('nb-night');
 
-    if (name === 'satellite') {
-      if (streetLayer && map.hasLayer(streetLayer)) map.removeLayer(streetLayer);
-      if (!map.hasLayer(satelliteLayer)) satelliteLayer.addTo(map);
-      state.theme = 'day';
-      state.tileLayer = 'satellite';
-    } else if (name === 'night') {
-      if (satelliteLayer && map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
-      if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+    const style = buildStyle(name, state.satelliteYear);
+    try {
+      map.setStyle(style);
+    } catch (e) { return; }
+
+    map.once('styledata', function () {
+      add3DLayer();
+    });
+
+    if (name === 'night') {
       container.classList.add('nb-night');
       state.theme = 'night';
-      state.tileLayer = 'night';
-    } else {
-      if (satelliteLayer && map.hasLayer(satelliteLayer)) map.removeLayer(satelliteLayer);
-      if (!map.hasLayer(streetLayer)) streetLayer.addTo(map);
+    } else if (name === 'satellite') {
+      container.classList.add('nb-night');
       state.theme = 'day';
-      state.tileLayer = 'day';
+    } else {
+      state.theme = 'day';
     }
 
-    applyTheme();
+    document.documentElement.setAttribute('data-theme', state.theme);
+    applyThemeUI();
     updateLayersUI();
+    updateYearSub();
     if (save !== false) saveState();
   }
 
@@ -1433,7 +1514,17 @@
     });
   }
 
-  function applyTheme() {
+  function updateYearSub() {
+    const sub = $('#yearSub');
+    if (!sub) return;
+    if (state.tileLayer === 'satellite') sub.classList.remove('hidden');
+    else sub.classList.add('hidden');
+    $$('.year-chip').forEach(function (b) {
+      b.classList.toggle('active', b.dataset.year === state.satelliteYear);
+    });
+  }
+
+  function applyThemeUI() {
     document.documentElement.setAttribute('data-theme', state.theme);
     const btn = $('#btnTheme');
     if (btn) {
@@ -1459,27 +1550,18 @@
     }
   }
 
-  /* =========================================================
-     ИКОНКИ МАРКЕРОВ
-     ========================================================= */
-  function makePinIcon(color, iconClass) {
-    return L.divIcon({
-      className: 'nb-pin',
-      html: '<div class="pin" style="--pin-color:' + color + '"><i class="fa-solid ' + iconClass + '"></i></div>',
-      iconSize: [34, 44],
-      iconAnchor: [17, 42],
-      popupAnchor: [0, -38]
-    });
+  function createMarkerEl(html, className) {
+    const el = document.createElement('div');
+    el.className = className || '';
+    el.innerHTML = html;
+    return el;
   }
 
-  function makePoiIcon(cat) {
-    return L.divIcon({
-      className: 'poi-pin-wrap',
-      html: '<div class="poi-pin" style="background:' + cat.color + '"><i class="fa-solid ' + cat.icon + '"></i></div>',
-      iconSize: [30, 30],
-      iconAnchor: [15, 15],
-      popupAnchor: [0, -16]
-    });
+  function makePinEl(color, iconClass) {
+    return createMarkerEl(
+      '<div class="nb-pin" style="--pin-color:' + color + '"><i class="fa-solid ' + iconClass + '"></i></div>',
+      'nb-pin-wrap'
+    );
   }
 
   const COLOR_FROM = '#2b6cb0';
@@ -1491,61 +1573,80 @@
   let tempMarker = null;
   let userMarker = null;
   let accuracyCircle = null;
-  let routeOutline = null;
-  let routeLine = null;
-  let routeFromDot = null;
-  let routeToDot = null;
+  let routeLayers = [];
+  let routeFromMarker = null;
+  let routeToMarker = null;
+  let busAnimId = null;
+  let busMarker = null;
 
-  function outlineColor() { return state.theme === 'day' ? '#ffffff' : '#0d1014'; }
-
-  function redrawRouteColors() {
-    if (routeLine) {
-      routeLine.setStyle({
-        color: profileColor(state.profile),
-        dashArray: profileDash(state.profile)
-      });
-    }
-    if (routeOutline) routeOutline.setStyle({ color: outlineColor() });
+  function removeMarker(m) {
+    if (m) { try { m.remove(); } catch (e) {} }
   }
 
-  /* =========================================================
-     РЕЕСТР МЕСТ ДЛЯ ПОПАПОВ
-     ========================================================= */
+  function clearRouteLayers() {
+    routeLayers.forEach(function (l) { try { l.remove(); } catch (e) {} });
+    routeLayers = [];
+    removeMarker(routeFromMarker); routeFromMarker = null;
+    removeMarker(routeToMarker); routeToMarker = null;
+    removeMarker(busMarker); busMarker = null;
+    if (busAnimId) { cancelAnimationFrame(busAnimId); busAnimId = null; }
+  }
+
+  function addLine(coords, color, width, dash) {
+    if (!map || !coords || coords.length < 2) return;
+    const id = 'route-line-' + Math.random().toString(36).slice(2, 8);
+    map.addSource(id, {
+      type: 'geojson',
+      data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } }
+    });
+    const paint = { 'line-color': color, 'line-width': width, 'line-opacity': 0.95 };
+    if (dash) paint['line-dasharray'] = dash;
+    map.addLayer({ id: id + '-layer', type: 'line', source: id, paint: paint, layout: { 'line-join': 'round', 'line-cap': 'round' } });
+    routeLayers.push({ id: id, layerId: id + '-layer' });
+  }
+
+  function addOutlineLine(coords) {
+    addLine(coords, state.theme === 'day' ? '#ffffff' : '#0d1014', 10, null);
+  }
+
+  function redrawRouteColors() {
+    if (!routeMeta || !routeMeta.pts || !map) return;
+    routeLayers.forEach(function (l) {
+      if (l.layerId && map.getLayer(l.layerId)) {
+        map.setPaintProperty(l.layerId, 'line-color', profileColor(state.profile));
+        const dash = profileDash(state.profile);
+        if (dash) map.setPaintProperty(l.layerId, 'line-dasharray', dash);
+      }
+    });
+  }
+
   const placeRegistry = new Map();
   let placeSeq = 0;
-
   function regPlace(p) {
     const id = 'pl' + (++placeSeq);
     placeRegistry.set(id, p);
     return id;
   }
 
-  /* =========================================================
-     NOMINATIM: ПОИСК И ОБРАТНОЕ ГЕОКОДИРОВАНИЕ
-     ========================================================= */
   let searchAbort = null;
-
   async function nominatimSearch(q) {
     try {
       if (searchAbort) searchAbort.abort();
       searchAbort = new AbortController();
-      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=ru&addressdetails=1&limit=7&q=' +
-        encodeURIComponent(q);
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=ru&addressdetails=1&limit=7&q=' + encodeURIComponent(q);
       const res = await fetch(url, { signal: searchAbort.signal, headers: { 'Accept': 'application/json' } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const data = await res.json();
       return Array.isArray(data) ? data : [];
     } catch (e) {
       if (e && e.name === 'AbortError') return [];
-      console.warn('NavBox: ошибка поиска', e);
       return [];
     }
   }
 
   async function reverseGeocode(lat, lng) {
     try {
-      const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ru&zoom=18&lat=' +
-        lat + '&lon=' + lng;
+      const url = 'https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=ru&zoom=18&lat=' + lat + '&lon=' + lng;
       const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       const d = await res.json();
@@ -1554,18 +1655,10 @@
       const label = d.display_name || short;
       return { lat, lng, name: short, label: label, address: d.display_name || '' };
     } catch (e) {
-      return {
-        lat, lng,
-        name: 'Точка на карте',
-        label: lat.toFixed(5) + ', ' + lng.toFixed(5),
-        address: lat.toFixed(5) + ', ' + lng.toFixed(5)
-      };
+      return { lat, lng, name: 'Точка на карте', label: lat.toFixed(5) + ', ' + lng.toFixed(5), address: lat.toFixed(5) + ', ' + lng.toFixed(5) };
     }
   }
 
-  /* =========================================================
-     ИСТОРИЯ ПОИСКА
-     ========================================================= */
   function addHistory(item) {
     try {
       state.history = state.history.filter(h => !(Math.abs(h.lat - item.lat) < 1e-6 && Math.abs(h.lng - item.lng) < 1e-6));
@@ -1573,7 +1666,7 @@
       state.history = state.history.slice(0, 10);
       renderHistory();
       saveState();
-    } catch (e) { /* беззвучно */ }
+    } catch (e) {}
   }
 
   function renderHistory() {
@@ -1584,21 +1677,17 @@
       return;
     }
     box.innerHTML = state.history.map((h, i) =>
-      '<button class="chip" data-hist="' + i + '"><i class="fa-solid fa-clock-rotate-left" style="margin-right:5px;opacity:.6;"></i>' +
-      esc(h.label) + '</button>'
+      '<span class="chip">' +
+        '<i class="fa-solid fa-clock-rotate-left" style="opacity:.6;font-size:10px;"></i>' +
+        '<span class="chip-label">' + esc(h.label) + '</span>' +
+        '<button class="chip-del" data-hdel="' + i + '" title="Удалить"><i class="fa-solid fa-xmark"></i></button>' +
+      '</span>'
     ).join('');
   }
 
-  /* =========================================================
-     РЕЗУЛЬТАТЫ ПОИСКА
-     ========================================================= */
   function renderSearchResults(items) {
     const box = $('#searchResults');
-    if (!items || !items.length) {
-      box.innerHTML = '';
-      box._items = [];
-      return;
-    }
+    if (!items || !items.length) { box.innerHTML = ''; box._items = []; return; }
     box.innerHTML = items.map((it, i) => {
       const title = it.name || (it.display_name || '').split(',')[0] || 'Место';
       return '<button class="res-item" data-res="' + i + '">' +
@@ -1610,36 +1699,32 @@
       '</button>';
     }).join('');
     box._items = items;
-    box._poi = null;
   }
 
-  /* =========================================================
-     КАРТОЧКА МЕСТА
-     ========================================================= */
   let cardToken = 0;
-
-  async function showPlaceCard(latlng) {
+  async function showPlaceCard(lngLat) {
     const myToken = ++cardToken;
+    if (tempMarker) { removeMarker(tempMarker); tempMarker = null; }
 
-    if (tempMarker) {
-      try { map.removeLayer(tempMarker); } catch (e) { /* беззвучно */ }
-      tempMarker = null;
-    }
+    const lat = lngLat.lat, lng = lngLat.lng;
+    tempMarker = new maplibregl.Marker({ element: makePinEl(COLOR_POINT, 'fa-location-dot'), anchor: 'bottom' })
+      .setLngLat([lng, lat]).addTo(map);
 
-    tempMarker = L.marker(latlng, { icon: makePinIcon(COLOR_POINT, 'fa-location-dot'), zIndexOffset: 500 }).addTo(map);
+    const popup = new maplibregl.Popup({ closeButton: true, maxWidth: '300px', offset: 30 })
+      .setLngLat([lng, lat])
+      .setHTML('<div class="pc"><div class="pc-title">Загрузка адреса...</div><div class="pc-addr">Определяем ближайший адрес</div></div>')
+      .addTo(map);
 
-    tempMarker.bindPopup(
-      '<div class="pc"><div class="pc-title">Загрузка адреса...</div>' +
-      '<div class="pc-addr">Определяем ближайший адрес</div></div>',
-      { closeButton: true, autoPan: true, maxWidth: 300 }
-    ).openPopup();
+    popup.on('close', function () {
+      removeMarker(tempMarker); tempMarker = null;
+    });
 
-    const info = await reverseGeocode(latlng.lat, latlng.lng);
-    if (myToken !== cardToken) return;
+    const info = await reverseGeocode(lat, lng);
+    if (myToken !== cardToken) { removeMarker(tempMarker); tempMarker = null; return; }
+    if (!tempMarker) return;
 
-    const pid = regPlace({ lat: latlng.lat, lng: latlng.lng, label: info.label, name: info.name });
-
-    const html =
+    const pid = regPlace({ lat, lng, label: info.label, name: info.name });
+    popup.setHTML(
       '<div class="pc">' +
         '<div class="pc-title">' + esc(info.name) + '</div>' +
         '<div class="pc-addr">' + esc(info.address || info.label) + '</div>' +
@@ -1648,9 +1733,8 @@
           '<button class="pc-btn" data-act="route-from" data-pid="' + pid + '"><i class="fa-solid fa-arrow-up-from-bracket"></i> Отсюда</button>' +
           '<button class="pc-btn" data-act="fav" data-pid="' + pid + '"><i class="fa-solid fa-bookmark"></i> В избранное</button>' +
         '</div>' +
-      '</div>';
-
-    if (tempMarker) tempMarker.setPopupContent(html);
+      '</div>'
+    );
   }
 
   function poiPopupHtml(place) {
@@ -1659,153 +1743,97 @@
       '<div class="pc-title">' + esc(place.name) + '</div>' +
       '<div class="pc-addr">' + esc(place.address || place.label) + '</div>' +
       '<div class="pc-actions">' +
-        '<button class="pc-btn primary" data-act="route-to" data-pid="' + pid + '"><i class="fa-solid fa-route"></i> Поехать сюда</button>' +
+        '<button class="pc-btn primary" data-act="route-to" data-pid="' + pid + '"><i class="fa-solid fa-route"></i> Маршрут сюда</button>' +
         '<button class="pc-btn" data-act="route-from" data-pid="' + pid + '"><i class="fa-solid fa-arrow-up-from-bracket"></i> Отсюда</button>' +
         '<button class="pc-btn" data-act="fav" data-pid="' + pid + '"><i class="fa-solid fa-bookmark"></i> В избранное</button>' +
       '</div>' +
     '</div>';
   }
 
-  /* =========================================================
-     КЛИКИ ПО КАРТЕ
-     ========================================================= */
   let measureMode = false;
   let measurePts = [];
-  let measureLine = null;
+  let measureLineIds = [];
   let measureMarkers = [];
   let pickTarget = null;
 
   function onMapClick(e) {
-    if (measureMode) { addMeasurePoint(e.latlng); return; }
-    if (pickTarget) { handlePickPoint(e.latlng, pickTarget); return; }
-    showPlaceCard(e.latlng);
+    if (measureMode) { addMeasurePoint(e.lngLat); return; }
+    if (pickTarget) { handlePickPoint(e.lngLat, pickTarget); return; }
+    showPlaceCard(e.lngLat);
   }
 
-  function handlePickPoint(latlng, target) {
+  function handlePickPoint(lngLat, target) {
     const t = target;
     pickTarget = null;
-    reverseGeocode(latlng.lat, latlng.lng).then(info => {
-      const place = { lat: latlng.lat, lng: latlng.lng, label: info.label, name: info.name };
-      if (t === 'home') {
-        state.home = place;
-        toast('Адрес «Дом» сохранён');
-      } else if (t === 'work') {
-        state.work = place;
-        toast('Адрес «Работа» сохранён');
-      } else if (t === 'bookmark') {
-        state.bookmarks.push(place);
-        toast('Точка добавлена в закладки');
-      }
-      renderPlaces();
-      saveState();
+    reverseGeocode(lngLat.lat, lngLat.lng).then(info => {
+      const place = { lat: lngLat.lat, lng: lngLat.lng, label: info.label, name: info.name };
+      if (t === 'home') { state.home = place; toast('Адрес «Дом» сохранён'); }
+      else if (t === 'work') { state.work = place; toast('Адрес «Работа» сохранён'); }
+      else if (t === 'bookmark') { state.bookmarks.push(place); toast('Точка добавлена в закладки'); }
+      renderPlaces(); saveState();
     });
-    if (tempMarker) {
-      try { map.removeLayer(tempMarker); } catch (err) { /* беззвучно */ }
-      tempMarker = null;
-    }
+    if (tempMarker) { removeMarker(tempMarker); tempMarker = null; }
   }
 
-  /* =========================================================
-     ЛИНЕЙКА
-     ========================================================= */
   function toggleMeasure() {
     measureMode = !measureMode;
-    const btn = $('#btnMeasure');
-    btn.classList.toggle('active', measureMode);
-    if (measureMode) {
-      clearMeasure();
-      toast('Линейка включена. Нажимайте на карту, чтобы поставить точки');
-    } else {
-      clearMeasure();
-      toast('Линейка выключена');
-    }
+    $('#btnMeasure').classList.toggle('active', measureMode);
+    if (measureMode) { clearMeasure(); toast('Линейка включена. Нажимайте на карту, чтобы поставить точки'); }
+    else { clearMeasure(); toast('Линейка выключена'); }
   }
 
   function clearMeasure() {
     measurePts = [];
-    if (measureLine) { try { map.removeLayer(measureLine); } catch (e) {} measureLine = null; }
-    measureMarkers.forEach(m => { try { map.removeLayer(m); } catch (e) {} });
+    measureLineIds.forEach(function (id) {
+      if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
+      if (map.getSource(id)) map.removeSource(id);
+    });
+    measureLineIds = [];
+    measureMarkers.forEach(function (m) { try { m.remove(); } catch (e) {} });
     measureMarkers = [];
   }
 
-  function addMeasurePoint(latlng) {
-    measurePts.push(latlng);
-    const dot = L.circleMarker(latlng, {
-      radius: 5,
-      color: '#ffffff',
-      weight: 2,
-      fillColor: '#2b6cb0',
-      fillOpacity: 1
-    }).addTo(map);
-    measureMarkers.push(dot);
-
-    if (measurePts.length === 1) {
-      if (measureLine) { try { map.removeLayer(measureLine); } catch (e) {} }
-      measureLine = L.polyline(measurePts, {
-        color: '#2b6cb0',
-        weight: 3,
-        dashArray: '7 7'
-      }).addTo(map);
-      return;
-    }
-
+  function addMeasurePoint(lngLat) {
+    measurePts.push(lngLat);
+    const m = new maplibregl.Marker({ element: createMarkerEl('<div style="width:10px;height:10px;border-radius:50%;background:#2b6cb0;border:2px solid #fff;"></div>', '') }).setLngLat(lngLat).addTo(map);
+    measureMarkers.push(m);
+    const coords = measurePts.map(p => [p.lng, p.lat]);
+    if (coords.length < 2) return;
+    measureLineIds.forEach(function (id) {
+      if (map.getLayer(id + '-layer')) map.removeLayer(id + '-layer');
+      if (map.getSource(id)) map.removeSource(id);
+    });
+    measureLineIds = [];
+    const id = 'measure-' + Date.now();
+    map.addSource(id, { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } });
+    map.addLayer({ id: id + '-layer', type: 'line', source: id, paint: { 'line-color': '#2b6cb0', 'line-width': 3, 'line-dasharray': [2, 2] } });
+    measureLineIds.push(id);
     let total = 0;
     for (let i = 1; i < measurePts.length; i++) total += haversine(measurePts[i - 1], measurePts[i]);
-
-    if (measureLine) {
-      measureLine.setLatLngs(measurePts);
-    } else {
-      measureLine = L.polyline(measurePts, {
-        color: '#2b6cb0',
-        weight: 3,
-        dashArray: '7 7'
-      }).addTo(map);
-    }
-
-    dot.bindTooltip('Всего: ' + fmtDist(total), {
-      permanent: true,
-      direction: 'top',
-      className: 'measure-tip'
-    }).openTooltip();
+    toast('Расстояние: ' + fmtDist(total));
   }
 
-  /* =========================================================
-     ГЕОЛОКАЦИЯ
-     ========================================================= */
-  const userIcon = L.divIcon({
-    className: 'nb-user',
-    html:
-      '<div class="user-marker">' +
-        '<div class="user-pulse"></div>' +
-        '<div class="user-arrow-wrap"><i class="fa-solid fa-arrow-up"></i></div>' +
-      '</div>',
-    iconSize: [42, 42],
-    iconAnchor: [21, 21]
-  });
+  const userEl = createMarkerEl(
+    '<div class="user-marker"><div class="user-pulse"></div><div class="user-arrow-wrap"><i class="fa-solid fa-arrow-up"></i></div></div>',
+    ''
+  );
 
   function updateUserMarker(lat, lng, acc, heading) {
     if (!map) return;
     if (!userMarker) {
-      userMarker = L.marker([lat, lng], { icon: userIcon, zIndexOffset: 1000, interactive: false }).addTo(map);
-      accuracyCircle = L.circle([lat, lng], {
-        radius: acc || 30,
-        color: '#2b6cb0',
-        weight: 1,
-        fillColor: '#2b6cb0',
-        fillOpacity: 0.12,
-        interactive: false
-      }).addTo(map);
+      userMarker = new maplibregl.Marker({ element: userEl, anchor: 'center' }).setLngLat([lng, lat]).addTo(map);
     } else {
-      userMarker.setLatLng([lat, lng]);
-      accuracyCircle.setLatLng([lat, lng]).setRadius(acc || 30);
+      userMarker.setLngLat([lng, lat]);
     }
-
-    const el = userMarker.getElement();
-    if (el) {
-      const arrow = el.querySelector('.user-arrow-wrap');
-      if (arrow && heading != null && !isNaN(heading)) {
-        arrow.style.transform = 'rotate(' + heading + 'deg)';
-      }
+    if (heading != null && !isNaN(heading)) {
+      const arrow = userEl.querySelector('.user-arrow-wrap');
+      if (arrow) arrow.style.transform = 'rotate(' + heading + 'deg)';
+    }
+    if (acc != null) {
+      if (!accuracyCircle) {
+        accuracyCircle = new maplibregl.Marker({ element: createMarkerEl('<div style="width:60px;height:60px;border-radius:50%;background:rgba(43,108,176,.15);border:1px solid rgba(43,108,176,.4);"></div>', '') })
+          .setLngLat([lng, lat]).addTo(map);
+      } else accuracyCircle.setLngLat([lng, lat]);
     }
   }
 
@@ -1814,37 +1842,20 @@
     userCoords = { lat: c.latitude, lng: c.longitude };
     updateUserMarker(c.latitude, c.longitude, c.accuracy, c.heading);
     updateHud(c.speed != null && !isNaN(c.speed) ? c.speed * 3.6 : 0, c.accuracy);
-
     if (navActive) onNavPosition(pos);
-
     if (c.speed != null && !isNaN(c.speed) && c.speed > 1) {
-      let heading = c.heading;
-      if (heading == null || isNaN(heading)) {
-        if (navLastPos) heading = bearing(navLastPos, userCoords);
-      }
-      if (heading != null && !isNaN(heading)) {
-        gpsHeadingActive = true;
-        updateCompass(heading);
-      }
+      let h = c.heading;
+      if (h == null || isNaN(h)) { if (navLastPos) h = bearing(navLastPos, userCoords); }
+      if (h != null && !isNaN(h)) { gpsHeadingActive = true; updateCompass(h); }
     }
-  }
-
-  function onGeoError() {
-    /* тихо в фоне */
   }
 
   function ensureGeoWatch() {
     if (geoWatchId != null) return;
     if (!navigator.geolocation) return;
     try {
-      geoWatchId = navigator.geolocation.watchPosition(
-        onGeoPosition,
-        onGeoError,
-        { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
-      );
-    } catch (e) {
-      console.warn('NavBox: watchPosition недоступен', e);
-    }
+      geoWatchId = navigator.geolocation.watchPosition(onGeoPosition, function () {}, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    } catch (e) {}
   }
 
   function handleGeoError(err) {
@@ -1855,28 +1866,15 @@
     toast(msg);
   }
 
-  function markGeoGranted() {
-    geoGranted = true;
-    saveGeoGranted();
-    ensureGeoWatch();
-  }
+  function markGeoGranted() { geoGranted = true; saveGeoGranted(); ensureGeoWatch(); }
 
   function locateMe(centerMap) {
-    if (!navigator.geolocation) {
-      toast('Геолокация не поддерживается этим браузером');
-      return;
-    }
-
+    if (!navigator.geolocation) { toast('Геолокация не поддерживается этим браузером'); return; }
     if (geoGranted && userCoords) {
-      if (centerMap !== false && map) {
-        map.flyTo([userCoords.lat, userCoords.lng], Math.max(map.getZoom(), 16), { duration: 0.9 });
-      }
-      if (!state.from) {
-        setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
-      }
+      if (centerMap !== false && map) map.flyTo({ center: [userCoords.lng, userCoords.lat], zoom: Math.max(map.getZoom(), 16), duration: 900 });
+      if (!state.from) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
       return;
     }
-
     toast('Определяем местоположение...');
     navigator.geolocation.getCurrentPosition(
       function (pos) {
@@ -1885,12 +1883,8 @@
         userCoords = { lat: c.latitude, lng: c.longitude };
         updateUserMarker(c.latitude, c.longitude, c.accuracy, c.heading);
         updateHud(c.speed != null && !isNaN(c.speed) ? c.speed * 3.6 : 0, c.accuracy);
-        if (centerMap !== false && map) {
-          map.flyTo([c.latitude, c.longitude], Math.max(map.getZoom(), 16), { duration: 0.9 });
-        }
-        if (!state.from) {
-          setFromPoint({ lat: c.latitude, lng: c.longitude, label: 'Моё местоположение' });
-        }
+        if (centerMap !== false && map) map.flyTo({ center: [c.longitude, c.latitude], zoom: Math.max(map.getZoom(), 16), duration: 900 });
+        if (!state.from) setFromPoint({ lat: c.latitude, lng: c.longitude, label: 'Моё местоположение' });
         toast('Местоположение определено');
       },
       handleGeoError,
@@ -1898,11 +1892,8 @@
     );
   }
 
-  /* =========================================================
-     HUD: КОМПАС, СПИДОМЕТР, ТОЧНОСТЬ
-     ========================================================= */
-  let compassSensorHeading = null;
   let gpsHeadingActive = false;
+  let compassSensorHeading = null;
 
   function updateCompass(heading) {
     const needle = $('#compassNeedle');
@@ -1914,35 +1905,28 @@
   }
 
   function onDeviceOrientation(e) {
-    let heading = null;
-    if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) {
-      heading = e.webkitCompassHeading;
-    } else if (e.alpha != null && !isNaN(e.alpha)) {
-      heading = 360 - e.alpha;
-    }
-    if (heading != null) {
-      compassSensorHeading = ((heading % 360) + 360) % 360;
+    let h = null;
+    if (e.webkitCompassHeading != null && !isNaN(e.webkitCompassHeading)) h = e.webkitCompassHeading;
+    else if (e.alpha != null && !isNaN(e.alpha)) h = 360 - e.alpha;
+    if (h != null) {
+      compassSensorHeading = ((h % 360) + 360) % 360;
       if (!gpsHeadingActive) updateCompass(compassSensorHeading);
     }
   }
 
   function enableCompass() {
-    if (typeof DeviceOrientationEvent === 'undefined') {
-      toast('Компас недоступен на этом устройстве');
-      return;
-    }
+    if (compassActive) return;
+    if (typeof DeviceOrientationEvent === 'undefined') return;
     if (typeof DeviceOrientationEvent.requestPermission === 'function') {
       DeviceOrientationEvent.requestPermission().then(function (st) {
         if (st === 'granted') {
           window.addEventListener('deviceorientation', onDeviceOrientation, true);
-          toast('Компас включён');
-        } else {
-          toast('Доступ к компасу запрещён');
+          compassActive = true;
         }
-      }).catch(function () { toast('Не удалось включить компас'); });
+      }).catch(function () {});
     } else {
       window.addEventListener('deviceorientation', onDeviceOrientation, true);
-      toast('Компас включён');
+      compassActive = true;
     }
   }
 
@@ -1953,630 +1937,46 @@
     if (a) a.textContent = (accuracy != null && !isNaN(accuracy)) ? '± ' + Math.round(accuracy) + ' м' : '—';
   }
 
-  /* =========================================================
-     OSRM
-     ========================================================= */
   let routeMeta = null;
 
   function osrmRouteUrl(profile, from, to) {
-    const lon1 = from.lng.toFixed(6);
-    const lat1 = from.lat.toFixed(6);
-    const lon2 = to.lng.toFixed(6);
-    const lat2 = to.lat.toFixed(6);
-    return 'https://router.project-osrm.org/route/v1/' + profile + '/' +
-      lon1 + ',' + lat1 + ';' + lon2 + ',' + lat2 +
-      '?overview=full&geometries=geojson&steps=true&alternatives=false';
+    const lon1 = from.lng.toFixed(6), lat1 = from.lat.toFixed(6);
+    const lon2 = to.lng.toFixed(6), lat2 = to.lat.toFixed(6);
+    if (profile === 'foot') return 'https://routing.openstreetmap.de/routed-foot/route/v1/foot/' + lon1 + ',' + lat1 + ';' + lon2 + ',' + lat2 + '?overview=full&geometries=geojson&steps=true';
+    if (profile === 'bike') return 'https://routing.openstreetmap.de/routed-bike/route/v1/bike/' + lon1 + ',' + lat1 + ';' + lon2 + ',' + lat2 + '?overview=full&geometries=geojson&steps=true';
+    return 'https://router.project-osrm.org/route/v1/driving/' + lon1 + ',' + lat1 + ';' + lon2 + ',' + lat2 + '?overview=full&geometries=geojson&steps=true';
   }
 
   async function tryFetchRoute(profile, from, to) {
     try {
       const res = await fetch(osrmRouteUrl(profile, from, to));
-      if (!res.ok) {
-        if (res.status === 400) return { error: 400 };
-        return { error: res.status };
-      }
+      if (!res.ok) return { error: res.status };
       const data = await res.json();
-      if (!data) return { error: 'empty' };
-      if (data.code === 'Ok' && data.routes && data.routes.length) {
-        return { route: data.routes[0] };
-      }
-      if (data.code === 'NoRoute' || data.code === 'NoSegment' || data.code === 'InvalidQuery') {
-        return { error: 400, code: data.code };
-      }
-      return { error: data.code || 'unknown' };
-    } catch (e) {
-      return { error: 'network' };
-    }
+      if (data && data.code === 'Ok' && data.routes && data.routes.length) return { route: data.routes[0] };
+      return { error: data ? data.code : 'unknown' };
+    } catch (e) { return { error: 'network' }; }
   }
 
   async function snapToRoad(lat, lon) {
     try {
-      const url = 'https://router.project-osrm.org/nearest/v1/driving/' +
-        lon.toFixed(6) + ',' + lat.toFixed(6) + '?number=1';
+      const url = 'https://router.project-osrm.org/nearest/v1/driving/' + lon.toFixed(6) + ',' + lat.toFixed(6) + '?number=1';
       const res = await fetch(url);
       if (!res.ok) return null;
       const data = await res.json();
       if (!data || !data.waypoints || !data.waypoints.length) return null;
       const loc = data.waypoints[0].location;
       if (!loc || loc.length < 2) return null;
-      const lng2 = parseFloat(loc[0]);
-      const lat2 = parseFloat(loc[1]);
+      const lng2 = parseFloat(loc[0]), lat2 = parseFloat(loc[1]);
       if (!validCoord(lat2, lng2)) return null;
       return { lat: lat2, lng: lng2 };
-    } catch (e) {
-      return null;
-    }
-  }
-
-  async function buildRoute() {
-    if (!state.from || !state.to) {
-      toast('Укажите начальную и конечную точки маршрута');
-      return;
-    }
-    if (!map) return;
-
-    const f = state.from;
-    const t = state.to;
-
-    if (!validCoord(f.lat, f.lng) || !validCoord(t.lat, t.lng)) {
-      toast('Некорректные координаты точек маршрута');
-      return;
-    }
-
-    const fromP = { lat: parseFloat(f.lat), lng: parseFloat(f.lng) };
-    const toP = { lat: parseFloat(t.lat), lng: parseFloat(t.lng) };
-
-    const btn = $('#btnBuildRoute');
-    btn.disabled = true;
-    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Строим маршрут...';
-
-    let usedFallback = false;
-    let route = null;
-    let finalFrom = fromP;
-    let finalTo = toP;
-
-    try {
-      let result = await tryFetchRoute(state.profile, fromP, toP);
-
-      if (!result.route && result.error === 400) {
-        toast('Точка далеко от дороги, ищем ближайший путь...');
-        const snappedFrom = await snapToRoad(fromP.lat, fromP.lng);
-        const snappedTo = await snapToRoad(toP.lat, toP.lng);
-
-        if (!snappedFrom || !snappedTo) {
-          toast('Не удалось проложить дорогу к этой точке, выберите место ближе к трассе');
-          return;
-        }
-
-        finalFrom = snappedFrom;
-        finalTo = snappedTo;
-
-        if (haversine(fromP, snappedFrom) > 5) {
-          setFromPoint({
-            lat: snappedFrom.lat, lng: snappedFrom.lng,
-            label: 'Ближайшая дорога', name: 'Ближайшая дорога',
-            snapped: true
-          });
-        }
-        if (haversine(toP, snappedTo) > 5) {
-          setToPoint({
-            lat: snappedTo.lat, lng: snappedTo.lng,
-            label: 'Ближайшая дорога', name: 'Ближайшая дорога',
-            snapped: true
-          });
-        }
-
-        result = await tryFetchRoute(state.profile, snappedFrom, snappedTo);
-      }
-
-      if (!result.route && state.profile !== 'driving') {
-        usedFallback = true;
-        let r2 = await tryFetchRoute('driving', finalFrom, finalTo);
-        if (!r2.route) {
-          const snappedFrom = await snapToRoad(finalFrom.lat, finalFrom.lng);
-          const snappedTo = await snapToRoad(finalTo.lat, finalTo.lng);
-          if (snappedFrom && snappedTo) {
-            finalFrom = snappedFrom;
-            finalTo = snappedTo;
-            r2 = await tryFetchRoute('driving', snappedFrom, snappedTo);
-          }
-        }
-        if (r2.route) result = r2;
-      }
-
-      if (!result.route) {
-        if (result.error === 400) {
-          toast('Не удалось проложить дорогу к этой точке, выберите место ближе к трассе');
-        } else {
-          toast('Не удалось построить маршрут. Проверьте соединение и точки');
-        }
-        return;
-      }
-
-      route = result.route;
-
-      const coords = (route.geometry && route.geometry.coordinates) || [];
-      const pts = [];
-      coords.forEach(function (c) {
-        if (Array.isArray(c) && c.length >= 2) {
-          const lng = parseFloat(c[0]);
-          const lat = parseFloat(c[1]);
-          if (validCoord(lat, lng)) pts.push({ lat: lat, lng: lng });
-        }
-      });
-
-      const cum = [0];
-      for (let i = 1; i < pts.length; i++) {
-        cum[i] = cum[i - 1] + haversine(pts[i - 1], pts[i]);
-      }
-
-      routeMeta = {
-        distance: route.distance || cum[cum.length - 1] || 0,
-        osrmDuration: route.duration || 0,
-        pts: pts,
-        cum: cum,
-        steps: (route.legs && route.legs[0] && route.legs[0].steps) || [],
-        usedFallback: usedFallback,
-        profileUsed: usedFallback ? 'driving' : state.profile
-      };
-
-      drawRoute();
-      renderRoutePanel();
-      applyRouteStyle();
-      $('#btnGo').classList.remove('hidden');
-      soundClick();
-    } catch (e) {
-      console.warn('NavBox: ошибка построения маршрута', e);
-      toast('Ошибка при построении маршрута');
-    } finally {
-      btn.disabled = false;
-      btn.innerHTML = '<i class="fa-solid fa-route"></i> Построить маршрут';
-    }
-  }
-
-  function computeRouteTime(profile, distance, osrmDuration, usedFallback) {
-    if (profile === 'driving') {
-      if (!usedFallback && osrmDuration) return osrmDuration * 1.15;
-      return distance / (45000 / 3600);
-    }
-    if (profile === 'bike') return distance / (16000 / 3600);
-    return distance / (5000 / 3600);
-  }
-
-  function clearRouteLayers() {
-    [routeLine, routeOutline, routeFromDot, routeToDot].forEach(l => {
-      if (l) { try { map.removeLayer(l); } catch (e) { /* беззвучно */ } }
-    });
-    routeLine = null;
-    routeOutline = null;
-    routeFromDot = null;
-    routeToDot = null;
-  }
-
-  function drawRoute() {
-    clearRouteLayers();
-    if (!routeMeta) return;
-
-    if (fromMarker) { try { map.removeLayer(fromMarker); } catch (e) {} fromMarker = null; }
-    if (toMarker) { try { map.removeLayer(toMarker); } catch (e) {} toMarker = null; }
-
-    const latlngs = routeMeta.pts.map(p => [p.lat, p.lng]);
-    if (!latlngs.length) return;
-
-    routeOutline = L.polyline(latlngs, {
-      color: outlineColor(),
-      weight: 11,
-      opacity: 0.85,
-      lineJoin: 'round',
-      lineCap: 'round',
-      interactive: false
-    }).addTo(map);
-
-    routeLine = L.polyline(latlngs, {
-      color: profileColor(state.profile),
-      dashArray: profileDash(state.profile),
-      weight: 6,
-      opacity: 0.95,
-      lineJoin: 'round',
-      lineCap: 'round',
-      interactive: false
-    }).addTo(map);
-
-    routeFromDot = L.marker([state.from.lat, state.from.lng], {
-      icon: makePinIcon(COLOR_FROM, 'fa-circle-dot'),
-      zIndexOffset: 600
-    }).addTo(map);
-
-    routeToDot = L.marker([state.to.lat, state.to.lng], {
-      icon: makePinIcon(COLOR_TO, 'fa-flag-checkered'),
-      zIndexOffset: 600
-    }).addTo(map);
-
-    try {
-      map.fitBounds(routeLine.getBounds(), { padding: [60, 60], maxZoom: 16 });
-    } catch (e) { /* беззвучно */ }
-  }
-
-  function applyRouteStyle() {
-    if (!routeLine) return;
-    routeLine.setStyle({
-      color: profileColor(state.profile),
-      dashArray: profileDash(state.profile)
-    });
-    if (routeOutline) routeOutline.setStyle({ color: outlineColor() });
-  }
-
-  /* =========================================================
-     МАНЁВРЫ
-     ========================================================= */
-  function maneuverInfo(step) {
-    const m = (step && step.maneuver) || {};
-    const type = m.type || 'continue';
-    const mod = m.modifier || '';
-    const road = step && step.name ? step.name : '';
-
-    let text = 'Продолжайте движение';
-    let icon = 'fa-arrow-up';
-
-    if (type === 'depart') { text = 'Начало движения'; icon = 'fa-circle-dot'; }
-    else if (type === 'arrive') { text = 'Прибытие в точку назначения'; icon = 'fa-flag-checkered'; }
-    else if (type === 'turn' || type === 'end of road') {
-      if (mod === 'left') { text = 'Поверните налево'; icon = 'fa-arrow-left'; }
-      else if (mod === 'right') { text = 'Поверните направо'; icon = 'fa-arrow-right'; }
-      else if (mod === 'slight left') { text = 'Плавно поверните налево'; icon = 'fa-arrow-left'; }
-      else if (mod === 'slight right') { text = 'Плавно поверните направо'; icon = 'fa-arrow-right'; }
-      else if (mod === 'sharp left') { text = 'Резко поверните налево'; icon = 'fa-arrow-left'; }
-      else if (mod === 'sharp right') { text = 'Резко поверните направо'; icon = 'fa-arrow-right'; }
-      else if (mod === 'uturn') { text = 'Развернитесь'; icon = 'fa-rotate-left'; }
-    } else if (type === 'new name' || type === 'continue') {
-      text = 'Продолжайте движение'; icon = 'fa-arrow-up';
-    } else if (type === 'merge') { text = 'Выезжайте на дорогу'; icon = 'fa-code-merge'; }
-    else if (type === 'on ramp') { text = 'Выезд на дорогу'; icon = 'fa-code-merge'; }
-    else if (type === 'off ramp') { text = 'Съезд с дороги'; icon = 'fa-code-branch'; }
-    else if (type === 'fork') {
-      if (mod === 'left') { text = 'Держитесь левее'; icon = 'fa-arrow-left'; }
-      else if (mod === 'right') { text = 'Держитесь правее'; icon = 'fa-arrow-right'; }
-      else { text = 'Продолжайте движение прямо'; icon = 'fa-arrow-up'; }
-    } else if (type === 'roundabout' || type === 'rotary') {
-      text = 'Двигайтесь по кругу'; icon = 'fa-rotate-right';
-    } else if (type === 'notification') {
-      text = 'Обратите внимание'; icon = 'fa-circle-info';
-    }
-
-    let full = text;
-    if (road && type !== 'arrive') full += ' на ' + road;
-    return { text: text, full: full, icon: icon, road: road };
-  }
-
-  /* =========================================================
-     ПАНЕЛЬ МАРШРУТА
-     ========================================================= */
-  function renderRoutePanel() {
-    const summary = $('#routeSummary');
-    const steps = $('#routeSteps');
-
-    if (!routeMeta) {
-      summary.classList.add('hidden');
-      steps.innerHTML = '';
-      return;
-    }
-
-    const p = state.profile;
-    const time = computeRouteTime(p, routeMeta.distance, routeMeta.osrmDuration, routeMeta.usedFallback);
-    const dist = routeMeta.distance;
-
-    let extra = '';
-    if (p === 'driving') {
-      const liters = (dist / 1000) * 8 / 100;
-      extra = 'Примерный расход топлива: ' + liters.toFixed(1).replace('.', ',') + ' л';
-    } else if (p === 'bike') {
-      extra = 'Средняя скорость велосипедиста: 16 км/ч';
-    } else {
-      const stepsCount = Math.round(dist / 0.75);
-      extra = 'Примерно ' + stepsCount.toLocaleString('ru-RU') + ' шагов · 5 км/ч';
-    }
-
-    let note = '';
-    if (routeMeta.usedFallback) {
-      note = 'Бесплатный сервер маршрутизации не поддерживает профиль «' +
-        PROFILE_NAME[p] + '». Маршрут построен по автомобильным дорогам, ' +
-        'время рассчитано по средней скорости для выбранного режима.';
-    }
-
-    summary.classList.remove('hidden');
-    summary.innerHTML =
-      '<div class="rs-row">' +
-        '<div>' +
-          '<div class="rs-dist">' + fmtDist(dist) + '</div>' +
-          '<div class="rs-time">В пути примерно ' + fmtDur(time) + '</div>' +
-          '<div class="rs-extra">' + esc(extra) + '</div>' +
-        '</div>' +
-        '<div class="rs-prof"><i class="fa-solid ' + PROFILE_ICON[p] + '"></i></div>' +
-      '</div>' +
-      (note ? '<div class="rs-note">' + esc(note) + '</div>' : '');
-
-    if (!routeMeta.steps.length) {
-      steps.innerHTML = '';
-      return;
-    }
-
-    steps.innerHTML = routeMeta.steps.map(function (s, i) {
-      const info = maneuverInfo(s);
-      const sub = (s.name ? s.name : 'Без названия') + ' · ' + fmtDist(s.distance);
-      return '<div class="step" data-step="' + i + '">' +
-        '<div class="step-ico"><i class="fa-solid ' + info.icon + '"></i></div>' +
-        '<div>' +
-          '<div class="step-title">' + esc(info.text) + '</div>' +
-          '<div class="step-sub">' + esc(sub) + '</div>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-  }
-
-  function refreshRouteForProfile() {
-    if (!routeMeta) return;
-    applyRouteStyle();
-    renderRoutePanel();
-  }
-
-  /* =========================================================
-     ПРОЕКЦИЯ НА МАРШРУТ
-     ========================================================= */
-  function projectOnRoute(latlng) {
-    if (!routeMeta || routeMeta.pts.length < 2) return { dist: 0, along: 0 };
-    const pts = routeMeta.pts;
-    const cum = routeMeta.cum;
-    const kx = Math.cos(latlng.lat * Math.PI / 180) * 111320;
-    const ky = 110540;
-    let best = { dist: Infinity, along: 0 };
-
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i];
-      const b = pts[i + 1];
-      const ax = (a.lng - latlng.lng) * kx;
-      const ay = (a.lat - latlng.lat) * ky;
-      const bx = (b.lng - latlng.lng) * kx;
-      const by = (b.lat - latlng.lat) * ky;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const len2 = dx * dx + dy * dy;
-      let t = len2 > 0 ? -(ax * dx + ay * dy) / len2 : 0;
-      if (t < 0) t = 0;
-      if (t > 1) t = 1;
-      const px = ax + t * dx;
-      const py = ay + t * dy;
-      const d = Math.sqrt(px * px + py * py);
-      if (d < best.dist) {
-        best = { dist: d, along: cum[i] + t * (cum[i + 1] - cum[i]) };
-      }
-    }
-    return best;
-  }
-
-  function nextManeuverIndex(along) {
-    if (!routeMeta) return 0;
-    let acc = 0;
-    for (let i = 0; i < routeMeta.steps.length; i++) {
-      if (acc > along + 6) return i;
-      acc += routeMeta.steps[i].distance || 0;
-    }
-    return routeMeta.steps.length - 1;
-  }
-
-  function stepStartDistance(idx) {
-    if (!routeMeta) return 0;
-    let acc = 0;
-    for (let i = 0; i < idx; i++) acc += routeMeta.steps[i].distance || 0;
-    return acc;
-  }
-
-  /* =========================================================
-     НАВИГАЦИЯ
-     ========================================================= */
-  let navActive = false;
-  let navStepIndex = -1;
-  let navAnnounced = new Set();
-  let navLastPos = null;
-  let navHeading = null;
-
-  function startNavigation() {
-    if (!routeMeta) {
-      toast('Сначала постройте маршрут');
-      return;
-    }
-    if (!geoGranted) {
-      toast('Разрешите доступ к геолокации, чтобы использовать навигацию');
-      return;
-    }
-
-    navActive = true;
-    navStepIndex = -1;
-    navAnnounced = new Set();
-    navLastPos = null;
-    gpsHeadingActive = false;
-
-    document.body.classList.add('navigating');
-    $('#navTop').classList.remove('hidden');
-    $('#navBottom').classList.remove('hidden');
-    closeSheet();
-
-    const time = computeRouteTime(state.profile, routeMeta.distance, routeMeta.osrmDuration, routeMeta.usedFallback);
-    $('#navSpeed').textContent = '0';
-    $('#navRemain').textContent = fmtDist(routeMeta.distance);
-    $('#navEta').textContent = fmtClock(new Date(Date.now() + time * 1000));
-
-    const first = routeMeta.steps[0];
-    const info = maneuverInfo(first || {});
-    $('#navIcon').innerHTML = '<i class="fa-solid ' + info.icon + '"></i>';
-    $('#navDist').textContent = fmtDist(routeMeta.distance);
-    $('#navStreet').textContent = info.full;
-
-    soundRouteStart();
-    speak('Маршрут построен. ' + (routeMeta.steps.length > 1
-      ? maneuverInfo(routeMeta.steps[1]).full + '.'
-      : 'Начинаем движение.'));
-
-    ensureGeoWatch();
-  }
-
-  function endNavigation(silent) {
-    navActive = false;
-    stopSpeaking();
-    document.body.classList.remove('navigating');
-    $('#navTop').classList.add('hidden');
-    $('#navBottom').classList.add('hidden');
-    if (!silent) {
-      toast('Маршрут завершён');
-      beep(520, 0.14, 'sine', 0.05);
-    }
-  }
-
-  function onNavPosition(pos) {
-    const c = pos.coords;
-    const cur = { lat: c.latitude, lng: c.longitude };
-
-    let heading = c.heading;
-    if (heading == null || isNaN(heading)) {
-      if (navLastPos) heading = bearing(navLastPos, cur);
-      else heading = navHeading;
-    }
-    navHeading = heading;
-
-    let speedKmh = 0;
-    if (c.speed != null && !isNaN(c.speed) && c.speed >= 0) speedKmh = c.speed * 3.6;
-
-    $('#navSpeed').textContent = String(Math.round(speedKmh));
-
-    if (speedKmh > 3 && heading != null && !isNaN(heading)) {
-      gpsHeadingActive = true;
-      updateCompass(heading);
-    }
-
-    const proj = projectOnRoute(cur);
-    const along = proj.along;
-    const remaining = Math.max(0, routeMeta.distance - along);
-    $('#navRemain').textContent = fmtDist(remaining);
-
-    const avg = speedKmh > 4
-      ? speedKmh
-      : (state.profile === 'foot' ? 5 : state.profile === 'bike' ? 16 : 45);
-    const etaSec = remaining / (avg * 1000 / 3600);
-    $('#navEta').textContent = fmtClock(new Date(Date.now() + etaSec * 1000));
-
-    if (routeMeta.steps.length) {
-      const idx = nextManeuverIndex(along);
-      const start = stepStartDistance(idx);
-      const distToManeuver = Math.max(0, start - along);
-      const info = maneuverInfo(routeMeta.steps[idx]);
-
-      $('#navIcon').innerHTML = '<i class="fa-solid ' + info.icon + '"></i>';
-      $('#navDist').textContent = fmtDist(distToManeuver);
-      $('#navStreet').textContent = info.full;
-
-      if (idx !== navStepIndex) navStepIndex = idx;
-
-      const thresholds = state.profile === 'foot' ? [60, 20] : [250, 80];
-      thresholds.forEach(function (t) {
-        const key = idx + '_' + t;
-        if (distToManeuver <= t && !navAnnounced.has(key)) {
-          navAnnounced.add(key);
-          speak('Через ' + Math.round(distToManeuver / 10) * 10 + ' метров. ' + info.full);
-          soundTurn();
-        }
-      });
-
-      if (info.icon === 'fa-flag-checkered' && distToManeuver < 40) {
-        if (!navAnnounced.has('finish')) {
-          navAnnounced.add('finish');
-          speak('Вы прибыли в точку назначения');
-          beep(880, 0.16, 'sine', 0.07);
-          setTimeout(function () { beep(1180, 0.2, 'sine', 0.06); }, 180);
-        }
-      }
-    }
-
-    if (!navLastPos || haversine(navLastPos, cur) > 12) {
-      map.panTo([cur.lat, cur.lng], { animate: true, duration: 0.6 });
-      navLastPos = cur;
-    }
-  }
-
-  /* =========================================================
-     ТОЧКИ МАРШРУТА
-     ========================================================= */
-  function setFromPoint(p) {
-    state.from = p;
-    $('#fromInput').value = p.label || p.name || '';
-    if (fromMarker) { try { map.removeLayer(fromMarker); } catch (e) {} }
-    fromMarker = L.marker([p.lat, p.lng], {
-      icon: makePinIcon(COLOR_FROM, 'fa-circle-dot'),
-      zIndexOffset: 400
-    }).addTo(map);
-  }
-
-  function setToPoint(p) {
-    state.to = p;
-    $('#toInput').value = p.label || p.name || '';
-    if (toMarker) { try { map.removeLayer(toMarker); } catch (e) {} }
-    toMarker = L.marker([p.lat, p.lng], {
-      icon: makePinIcon(COLOR_TO, 'fa-flag-checkered'),
-      zIndexOffset: 400
-    }).addTo(map);
-  }
-
-  /* =========================================================
-     МОИ МЕСТА
-     ========================================================= */
-  function renderPlaces() {
-    $('#homeLabel').textContent = state.home ? (state.home.name || state.home.label) : 'Адрес не задан';
-    $('#workLabel').textContent = state.work ? (state.work.name || state.work.label) : 'Адрес не задан';
-
-    const box = $('#bookmarksList');
-    if (!state.bookmarks.length) {
-      box.innerHTML = '<div class="empty"><i class="fa-solid fa-bookmark"></i>Закладок пока нет.<br>Нажмите на карту и добавьте точку в избранное.</div>';
-      return;
-    }
-
-    box.innerHTML = state.bookmarks.map(function (b, i) {
-      return '<div class="bm-item">' +
-        '<div class="bm-body">' +
-          '<div class="bm-name">' + esc(b.name || b.label) + '</div>' +
-          '<div class="bm-addr">' + esc(b.label || '') + '</div>' +
-        '</div>' +
-        '<button class="bm-act" data-bmroute="' + i + '" title="Маршрут"><i class="fa-solid fa-route"></i></button>' +
-        '<button class="bm-act del" data-bmdel="' + i + '" title="Удалить"><i class="fa-solid fa-trash"></i></button>' +
-      '</div>';
-    }).join('');
-  }
-
-  /* =========================================================
-     МЕСТА РЯДОМ: PHOTON + NOMINATIM FALLBACK
-     ========================================================= */
-  const POI_CATS = {
-    shop: { label: 'Продукты', icon: 'fa-basket-shopping', color: '#2b6cb0', photon: 'supermarket', nominatim: 'супермаркет' },
-    food: { label: 'Кафе и еда', icon: 'fa-mug-saucer', color: '#e59a24', photon: 'cafe', nominatim: 'кафе' },
-    fuel: { label: 'АЗС', icon: 'fa-gas-pump', color: '#6b7280', photon: 'gas station', nominatim: 'АЗС' },
-    park: { label: 'Парки', icon: 'fa-tree', color: '#0e9f6e', photon: 'park', nominatim: 'парк' },
-    pharmacy: { label: 'Аптеки', icon: 'fa-prescription-bottle-medical', color: '#d64545', photon: 'pharmacy', nominatim: 'аптека' },
-    bus: { label: 'Остановки', icon: 'fa-bus', color: '#4d9fe0', photon: 'bus stop', nominatim: 'остановка' }
-  };
-
-  let poiMarkers = [];
-  let nearbyCat = null;
-  let nearbyToken = 0;
-
-  function clearPoiMarkers() {
-    poiMarkers.forEach(function (m) { try { map.removeLayer(m); } catch (e) {} });
-    poiMarkers = [];
+    } catch (e) { return null; }
   }
 
   async function fetchPhoton(q, lat, lng) {
     const controller = new AbortController();
     const timer = setTimeout(function () { controller.abort(); }, 6000);
     try {
-      const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) +
-        '&lat=' + lat.toFixed(6) + '&lon=' + lng.toFixed(6) +
-        '&limit=20&lang=ru';
+      const url = 'https://photon.komoot.io/api/?q=' + encodeURIComponent(q) + '&lat=' + lat.toFixed(6) + '&lon=' + lng.toFixed(6) + '&limit=20&lang=ru';
       const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
       clearTimeout(timer);
       if (!res.ok) return [];
@@ -2584,173 +1984,78 @@
       const features = (data && data.features) || [];
       const out = [];
       features.forEach(function (f) {
-        const geo = f.geometry || {};
-        const coords = geo.coordinates;
+        const coords = f.geometry && f.geometry.coordinates;
         if (!Array.isArray(coords) || coords.length < 2) return;
-        const lng2 = parseFloat(coords[0]);
-        const lat2 = parseFloat(coords[1]);
+        const lng2 = parseFloat(coords[0]), lat2 = parseFloat(coords[1]);
         if (!validCoord(lat2, lng2)) return;
         const p = f.properties || {};
         const name = p.name || p.street || '';
         if (!name) return;
         const addrParts = [];
-        if (p.street) {
-          addrParts.push(p.street + (p.housenumber ? ', ' + p.housenumber : ''));
-        }
+        if (p.street) addrParts.push(p.street + (p.housenumber ? ', ' + p.housenumber : ''));
         if (p.city) addrParts.push(p.city);
-        const address = addrParts.join(', ');
-        out.push({
-          lat: lat2, lng: lng2,
-          name: name,
-          address: address,
-          dist: haversine({ lat: lat, lng: lng }, { lat: lat2, lng: lng2 })
-        });
+        out.push({ lat: lat2, lng: lng2, name: name, address: addrParts.join(', '), dist: haversine({ lat, lng }, { lat: lat2, lng: lng2 }) });
       });
       return out;
-    } catch (e) {
-      clearTimeout(timer);
-      return [];
-    }
+    } catch (e) { clearTimeout(timer); return []; }
   }
 
-  async function fetchNominatimNearby(q, lat, lng) {
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, 6000);
-    try {
-      const d = 0.03;
-      const viewbox = (lng - d).toFixed(6) + ',' + (lat + d).toFixed(6) + ',' +
-                      (lng + d).toFixed(6) + ',' + (lat - d).toFixed(6);
-      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=ru&limit=20' +
-        '&q=' + encodeURIComponent(q) +
-        '&viewbox=' + viewbox + '&bounded=1';
-      const res = await fetch(url, { signal: controller.signal, headers: { 'Accept': 'application/json' } });
-      clearTimeout(timer);
-      if (!res.ok) return [];
-      const data = await res.json();
-      if (!Array.isArray(data)) return [];
-      const out = [];
-      data.forEach(function (item) {
-        const lat2 = parseFloat(item.lat);
-        const lng2 = parseFloat(item.lon);
-        if (!validCoord(lat2, lng2)) return;
-        const name = item.name || (item.display_name || '').split(',')[0] || q;
-        out.push({
-          lat: lat2, lng: lng2,
-          name: name,
-          address: item.display_name || '',
-          dist: haversine({ lat: lat, lng: lng }, { lat: lat2, lng: lng2 })
-        });
-      });
-      return out;
-    } catch (e) {
-      clearTimeout(timer);
-      return [];
-    }
-  }
+  const POI_CATS = {
+    shop: { label: 'Продукты', icon: 'fa-basket-shopping', color: '#2b6cb0', query: 'supermarket' },
+    food: { label: 'Кафе и еда', icon: 'fa-mug-saucer', color: '#e59a24', query: 'cafe' },
+    fuel: { label: 'АЗС', icon: 'fa-gas-pump', color: '#6b7280', query: 'gas station' },
+    park: { label: 'Парки', icon: 'fa-tree', color: '#0e9f6e', query: 'park' },
+    pharmacy: { label: 'Аптеки', icon: 'fa-prescription-bottle-medical', color: '#d64545', query: 'pharmacy' },
+    bus: { label: 'Остановки', icon: 'fa-bus', color: '#4d9fe0', query: 'bus stop' }
+  };
 
-  function dedupeNearby(list) {
-    const seen = new Set();
-    const out = [];
-    list.forEach(function (p) {
-      const key = p.lat.toFixed(4) + '|' + p.lng.toFixed(4);
-      if (seen.has(key)) return;
-      seen.add(key);
-      out.push(p);
-    });
-    return out;
-  }
-
-  function renderNearbyError(catId, message) {
-    const box = $('#searchResults');
-    box.innerHTML =
-      '<div class="empty">' +
-        '<i class="fa-solid fa-triangle-exclamation"></i>' +
-        esc(message || 'Не удалось загрузить места рядом.') +
-        '<br>' +
-        '<button class="retry-btn" data-retry-cat="' + catId + '">' +
-          '<i class="fa-solid fa-rotate-right"></i> Повторить' +
-        '</button>' +
-      '</div>';
-    box._poi = null;
-  }
-
-  async function loadNearby(catId) {
-    if (!map) return;
-    const cat = POI_CATS[catId];
-    if (!cat) return;
-
-    const myToken = ++nearbyToken;
-    nearbyCat = catId;
-
-    $$('.nearby-chip').forEach(function (c) {
-      c.classList.toggle('active', c.dataset.cat === catId);
-    });
-
+  let poiToken = 0;
+  async function loadPOI() {
+    if (!map || map.getZoom() < 15) { clearPOIMarkers(); return; }
     const center = map.getCenter();
-    const box = $('#searchResults');
-    box.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i>Ищем ближайшие места...</div>';
-    clearPoiMarkers();
-
-    let results = [];
-
-    try {
-      results = await fetchPhoton(cat.photon, center.lat, center.lng);
-    } catch (e) {
-      results = [];
-    }
-
-    if (myToken !== nearbyToken) return;
-
-    if (results.length < 3) {
+    const key = center.lat.toFixed(3) + '|' + center.lng.toFixed(3);
+    if (poiCache.has(key)) { renderPOIMarkers(poiCache.get(key)); return; }
+    const myToken = ++poiToken;
+    const all = [];
+    const cats = Object.keys(POI_CATS);
+    for (let i = 0; i < cats.length; i++) {
+      const cat = POI_CATS[cats[i]];
       try {
-        const alt = await fetchNominatimNearby(cat.nominatim, center.lat, center.lng);
-        if (myToken !== nearbyToken) return;
-        results = results.concat(alt);
-      } catch (e) {
-        /* беззвучно */
-      }
+        const res = await fetchPhoton(cat.query, center.lat, center.lng);
+        if (myToken !== poiToken) return;
+        res.forEach(function (p) { p.cat = cat; p.catKey = cats[i]; });
+        all.push.apply(all, res);
+      } catch (e) {}
     }
-
-    results = dedupeNearby(results);
-    results = results.filter(function (p) { return p.dist <= 2500; });
-    results.sort(function (a, b) { return a.dist - b.dist; });
-    const top = results.slice(0, 25);
-
-    if (!top.length) {
-      renderNearbyError(catId, 'В радиусе 2 км ничего не найдено. Попробуйте другую категорию.');
-      return;
-    }
-
-    top.forEach(function (p) {
-      p.cat = cat;
-      const marker = L.marker([p.lat, p.lng], { icon: makePoiIcon(cat) }).addTo(map);
-      marker.bindPopup(poiPopupHtml(p), { maxWidth: 280 });
-      poiMarkers.push(marker);
-    });
-
-    box.innerHTML = top.map(function (p, i) {
-      return '<button class="res-item" data-poi="' + i + '">' +
-        '<span class="ri-ico"><i class="fa-solid ' + cat.icon + '"></i></span>' +
-        '<span class="ri-body">' +
-          '<span class="ri-title">' + esc(p.name) + '</span>' +
-          '<span class="ri-sub">' + esc(p.address || cat.label) + '</span>' +
-        '</span>' +
-        '<span class="ri-dist">' + fmtDist(p.dist) + '</span>' +
-      '</button>';
-    }).join('');
-    box._poi = top;
-
-    try {
-      const group = L.featureGroup(poiMarkers);
-      map.fitBounds(group.getBounds(), { padding: [70, 70], maxZoom: 16 });
-    } catch (e) { /* беззвучно */ }
-
-    toast('Найдено мест: ' + top.length + ' в радиусе 2 км');
+    const seen = new Set();
+    const filtered = all.filter(function (p) {
+      const k = p.lat.toFixed(4) + '|' + p.lng.toFixed(4);
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return p.dist <= 2000;
+    }).sort(function (a, b) { return a.dist - b.dist; }).slice(0, 30);
+    poiCache.set(key, filtered);
+    if (myToken === poiToken) renderPOIMarkers(filtered);
   }
 
-  /* =========================================================
-     АВТОДОПОЛНЕНИЕ МАРШРУТА
-     ========================================================= */
+  function clearPOIMarkers() {
+    poiMarkers.forEach(function (m) { try { m.remove(); } catch (e) {} });
+    poiMarkers = [];
+  }
+
+  function renderPOIMarkers(list) {
+    clearPOIMarkers();
+    if (!list || !list.length) return;
+    list.forEach(function (p) {
+      const el = createMarkerEl('<div class="poi-pin" style="background:' + p.cat.color + '"><i class="fa-solid ' + p.cat.icon + '"></i></div>', '');
+      const m = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+        .setLngLat([p.lng, p.lat])
+        .setPopup(new maplibregl.Popup({ maxWidth: '280px', offset: 20 }).setHTML(poiPopupHtml(p)))
+        .addTo(map);
+      poiMarkers.push(m);
+    });
+  }
+
   let acTimer = null;
   let acWhich = null;
 
@@ -2760,39 +2065,24 @@
       acWhich = which;
       const q = input.value.trim();
       const list = $('#routeAc');
-      if (q.length < 3) {
-        list.classList.add('hidden');
-        list.innerHTML = '';
-        return;
-      }
+      if (q.length < 3) { list.classList.add('hidden'); list.innerHTML = ''; return; }
       acTimer = setTimeout(async function () {
         const items = await nominatimSearch(q);
         if (acWhich !== which) return;
-        if (!items.length) {
-          list.classList.add('hidden');
-          list.innerHTML = '';
-          return;
-        }
+        if (!items.length) { list.classList.add('hidden'); list.innerHTML = ''; return; }
         list.innerHTML = items.map(function (it, i) {
           const title = it.name || (it.display_name || '').split(',')[0] || 'Место';
           return '<button class="res-item" data-ac="' + i + '">' +
             '<span class="ri-ico"><i class="fa-solid fa-location-dot"></i></span>' +
-            '<span class="ri-body">' +
-              '<span class="ri-title">' + esc(title) + '</span>' +
-              '<span class="ri-sub">' + esc(it.display_name || '') + '</span>' +
-            '</span>' +
+            '<span class="ri-body"><span class="ri-title">' + esc(title) + '</span><span class="ri-sub">' + esc(it.display_name || '') + '</span></span>' +
           '</button>';
         }).join('');
-        list._items = items;
-        list._which = which;
+        list._items = items; list._which = which;
         list.classList.remove('hidden');
       }, 500);
     });
   }
 
-  /* =========================================================
-     ШТОРКА И ТАБЫ
-     ========================================================= */
   function switchTab(name) {
     $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
     $$('.pane').forEach(p => p.classList.toggle('active', p.id === 'pane-' + name));
@@ -2800,53 +2090,32 @@
 
   function openSheet() {
     $('#sidebar').classList.add('open');
-    const bd = $('#backdrop');
-    bd.classList.add('show');
-    bd.style.opacity = '1';
+    const bd = $('#backdrop'); bd.classList.add('show'); bd.style.opacity = '1';
   }
-
   function closeSheet() {
     $('#sidebar').classList.remove('open');
-    const bd = $('#backdrop');
-    bd.style.opacity = '0';
+    const bd = $('#backdrop'); bd.style.opacity = '0';
     setTimeout(() => bd.classList.remove('show'), 220);
   }
-
   function isMobile() { return window.innerWidth <= 820; }
 
-  /* =========================================================
-     ПАНЕЛЬ СЛОЁВ
-     ========================================================= */
   function toggleLayersPanel() {
     const panel = $('#layersPanel');
     const btn = $('#btnLayers');
-    if (!panel.classList.contains('hidden')) {
-      panel.classList.add('hidden');
-      btn.classList.remove('active');
-      return;
-    }
+    if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); btn.classList.remove('active'); return; }
     const r = btn.getBoundingClientRect();
-    panel.classList.remove('hidden');
-    btn.classList.add('active');
+    panel.classList.remove('hidden'); btn.classList.add('active');
     panel.style.top = Math.max(10, r.top) + 'px';
     panel.style.right = (window.innerWidth - r.right) + 'px';
-    panel.style.left = 'auto';
-    panel.style.bottom = 'auto';
-    updateLayersUI();
+    panel.style.left = 'auto'; panel.style.bottom = 'auto';
+    updateLayersUI(); updateYearSub();
   }
 
-  /* =========================================================
-     МОДАЛЬНОЕ ОКНО ГЕОЛОКАЦИИ
-     ========================================================= */
   function showGeoModal() {
-    const modal = $('#geoModal');
-    modal.classList.remove('hidden');
-    $('#geoModalText').textContent = 'Чтобы показывать ваше положение на карте и мгновенно строить маршруты от вашего дома, разрешите доступ к геолокации.';
+    $('#geoModal').classList.remove('hidden');
+    $('#geoModalText').textContent = 'Чтобы показывать ваше положение на карте и мгновенно строить маршруты от вашего дома, разрешите доступ к геолокации и датчику компаса.';
   }
-
-  function hideGeoModal() {
-    $('#geoModal').classList.add('hidden');
-  }
+  function hideGeoModal() { $('#geoModal').classList.add('hidden'); }
 
   function handleGeoAllowClick() {
     if (!navigator.geolocation) {
@@ -2857,90 +2126,426 @@
       function (pos) {
         const c = pos.coords;
         markGeoGranted();
+        enableCompass();
         userCoords = { lat: c.latitude, lng: c.longitude };
         updateUserMarker(c.latitude, c.longitude, c.accuracy, c.heading);
         updateHud(c.speed != null && !isNaN(c.speed) ? c.speed * 3.6 : 0, c.accuracy);
         hideGeoModal();
-        if (map) {
-          map.flyTo([c.latitude, c.longitude], Math.max(map.getZoom(), 15), { duration: 0.9 });
-        }
+        if (map) map.flyTo({ center: [c.longitude, c.latitude], zoom: Math.max(map.getZoom(), 15), duration: 900 });
         toast('Местоположение определено');
       },
       function (err) {
-        if (err && err.code === 1) {
-          $('#geoModalText').textContent = 'Вы отклонили доступ к геолокации в браузере. Нажмите «Разрешить» ещё раз или выберите «Позже», чтобы открыть карту без геопозиции.';
-        } else if (err && err.code === 2) {
-          $('#geoModalText').textContent = 'Не удалось определить местоположение. Попробуйте ещё раз или выберите «Позже».';
-        } else {
-          $('#geoModalText').textContent = 'Истекло время ожидания GPS. Попробуйте ещё раз или выберите «Позже».';
-        }
+        if (err && err.code === 1) $('#geoModalText').textContent = 'Вы отклонили доступ к геолокации в браузере. Нажмите «Разрешить» ещё раз или выберите «Позже», чтобы открыть карту без геопозиции.';
+        else if (err && err.code === 2) $('#geoModalText').textContent = 'Не удалось определить местоположение. Попробуйте ещё раз или выберите «Позже».';
+        else $('#geoModalText').textContent = 'Истекло время ожидания GPS. Попробуйте ещё раз или выберите «Позже».';
       },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
     );
   }
 
-  function handleGeoLaterClick() {
-    saveGeoAsked();
-    hideGeoModal();
-  }
+  function handleGeoLaterClick() { saveGeoAsked(); hideGeoModal(); }
 
-  /* =========================================================
-     ИНИЦИАЛИЗАЦИЯ ГЕОЛОКАЦИИ
-     ========================================================= */
   async function initGeo() {
-    try {
-      if (localStorage.getItem(GEO_GRANTED_KEY) === '1') geoGranted = true;
-    } catch (e) { /* беззвучно */ }
-
+    try { if (localStorage.getItem(GEO_GRANTED_KEY) === '1') geoGranted = true; } catch (e) {}
     if (navigator.permissions && navigator.permissions.query) {
       try {
         const perm = await navigator.permissions.query({ name: 'geolocation' });
-        if (perm.state === 'granted') {
-          geoGranted = true;
-          saveGeoGranted();
-        }
-      } catch (e) { /* беззвучно */ }
+        if (perm.state === 'granted') { geoGranted = true; saveGeoGranted(); }
+      } catch (e) {}
     }
+    if (geoGranted) { ensureGeoWatch(); enableCompass(); return; }
+    let asked = false;
+    try { asked = localStorage.getItem(GEO_ASKED_KEY) === '1'; } catch (e) {}
+    if (!asked) showGeoModal();
+  }
 
-    if (geoGranted) {
-      ensureGeoWatch();
+  function setFromPoint(p) {
+    state.from = p;
+    $('#fromInput').value = p.label || p.name || '';
+    removeMarker(fromMarker);
+    fromMarker = new maplibregl.Marker({ element: makePinEl(COLOR_FROM, 'fa-circle-dot'), anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(map);
+  }
+  function setToPoint(p) {
+    state.to = p;
+    $('#toInput').value = p.label || p.name || '';
+    removeMarker(toMarker);
+    toMarker = new maplibregl.Marker({ element: makePinEl(COLOR_TO, 'fa-flag-checkered'), anchor: 'bottom' }).setLngLat([p.lng, p.lat]).addTo(map);
+  }
+
+  function renderPlaces() {
+    $('#homeLabel').textContent = state.home ? (state.home.name || state.home.label) : 'Адрес не задан';
+    $('#workLabel').textContent = state.work ? (state.work.name || state.work.label) : 'Адрес не задан';
+    const box = $('#bookmarksList');
+    if (!state.bookmarks.length) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-bookmark"></i>Закладок пока нет.<br>Нажмите на карту и добавьте точку в избранное.</div>';
       return;
     }
+    box.innerHTML = state.bookmarks.map(function (b, i) {
+      return '<div class="bm-item">' +
+        '<div class="bm-body"><div class="bm-name">' + esc(b.name || b.label) + '</div><div class="bm-addr">' + esc(b.label || '') + '</div></div>' +
+        '<button class="bm-act" data-bmroute="' + i + '" title="Маршрут"><i class="fa-solid fa-route"></i></button>' +
+        '<button class="bm-act del" data-bmdel="' + i + '" title="Удалить"><i class="fa-solid fa-trash"></i></button>' +
+      '</div>';
+    }).join('');
+  }
 
-    let asked = false;
-    try { asked = localStorage.getItem(GEO_ASKED_KEY) === '1'; } catch (e) { /* беззвучно */ }
-    if (!asked) {
-      showGeoModal();
+  async function buildRoute() {
+    if (!state.from || !state.to) { toast('Укажите начальную и конечную точки маршрута'); return; }
+    if (!validCoord(state.from.lat, state.from.lng) || !validCoord(state.to.lat, state.to.lng)) { toast('Некорректные координаты точек'); return; }
+    const fromP = { lat: parseFloat(state.from.lat), lng: parseFloat(state.from.lng) };
+    const toP = { lat: parseFloat(state.to.lat), lng: parseFloat(state.to.lng) };
+    const btn = $('#btnBuildRoute');
+    btn.disabled = true; btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Строим...';
+
+    try {
+      if (state.profile === 'metro' || state.profile === 'bus') {
+        await buildTransitRoute(fromP, toP);
+      } else {
+        await buildDirectRoute(fromP, toP);
+      }
+    } catch (e) {
+      toast('Ошибка при построении маршрута');
+    } finally {
+      btn.disabled = false; btn.innerHTML = '<i class="fa-solid fa-route"></i> Построить маршрут';
     }
   }
 
-  /* =========================================================
-     ДЕЛЕГИРОВАНИЕ КЛИКОВ
-     ========================================================= */
+  async function buildDirectRoute(fromP, toP) {
+    let usedFallback = false;
+    let result = await tryFetchRoute(state.profile, fromP, toP);
+    if (!result.route && state.profile !== 'driving') {
+      usedFallback = true;
+      result = await tryFetchRoute('driving', fromP, toP);
+    }
+    if (!result.route) { toast('Не удалось построить маршрут'); return; }
+    const route = result.route;
+    const coords = (route.geometry && route.geometry.coordinates) || [];
+    const pts = [];
+    coords.forEach(function (c) {
+      if (Array.isArray(c) && c.length >= 2) {
+        const lng = parseFloat(c[0]), lat = parseFloat(c[1]);
+        if (validCoord(lat, lng)) pts.push({ lat, lng });
+      }
+    });
+    const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum[i] = cum[i - 1] + haversine(pts[i - 1], pts[i]);
+    routeMeta = {
+      type: 'direct', distance: route.distance || cum[cum.length - 1] || 0,
+      osrmDuration: route.duration || 0, pts, cum,
+      steps: (route.legs && route.legs[0] && route.legs[0].steps) || [],
+      usedFallback, profile: state.profile
+    };
+    clearRouteLayers();
+    const latlngs = pts.map(p => [p.lng, p.lat]);
+    addOutlineLine(latlngs);
+    addLine(latlngs, profileColor(state.profile), 6, profileDash(state.profile));
+    routeFromMarker = new maplibregl.Marker({ element: makePinEl(COLOR_FROM, 'fa-circle-dot'), anchor: 'bottom' }).setLngLat([state.from.lng, state.from.lat]).addTo(map);
+    routeToMarker = new maplibregl.Marker({ element: makePinEl(COLOR_TO, 'fa-flag-checkered'), anchor: 'bottom' }).setLngLat([state.to.lng, state.to.lat]).addTo(map);
+    fitBounds(latlngs);
+    renderRoutePanel();
+    $('#btnGo').classList.remove('hidden');
+    soundClick();
+  }
+
+  async function buildTransitRoute(fromP, toP) {
+    const isMetro = state.profile === 'metro';
+    const q = isMetro ? 'метро' : 'автобусная остановка';
+    const nearFrom = await fetchPhoton(q, fromP.lat, fromP.lng);
+    const nearTo = await fetchPhoton(q, toP.lat, toP.lng);
+    const startStation = nearFrom[0] || null;
+    const endStation = nearTo[0] || null;
+    if (!startStation || !endStation) { toast('Не удалось найти станции ' + (isMetro ? 'метро' : 'автобуса') + ' рядом'); return; }
+
+    const walkFrom = await tryFetchRoute('foot', fromP, { lat: startStation.lat, lng: startStation.lng });
+    const transit = await tryFetchRoute('driving', { lat: startStation.lat, lng: startStation.lng }, { lat: endStation.lat, lng: endStation.lng });
+    const walkTo = await tryFetchRoute('foot', { lat: endStation.lat, lng: endStation.lng }, toP);
+
+    const legs = [];
+    if (walkFrom.route) legs.push({ type: 'foot', route: walkFrom.route, from: fromP, to: startStation, label: 'Пешком до ' + (isMetro ? 'метро' : 'остановки') });
+    if (transit.route) legs.push({ type: isMetro ? 'metro' : 'bus', route: transit.route, from: startStation, to: endStation, label: (isMetro ? 'Метро' : 'Автобус') + ' до ' + (endStation.name || 'станции') });
+    if (walkTo.route) legs.push({ type: 'foot', route: walkTo.route, from: endStation, to: toP, label: 'Пешком до места' });
+
+    if (!legs.length) { toast('Не удалось построить комбинированный маршрут'); return; }
+
+    let totalDist = 0, totalDur = 0;
+    clearRouteLayers();
+    const allPts = [];
+    legs.forEach(function (leg) {
+      const coords = (leg.route.geometry && leg.route.geometry.coordinates) || [];
+      const pts = [];
+      coords.forEach(function (c) {
+        if (Array.isArray(c) && c.length >= 2) {
+          const lng = parseFloat(c[0]), lat = parseFloat(c[1]);
+          if (validCoord(lat, lng)) pts.push([lng, lat]);
+        }
+      });
+      if (pts.length < 2) return;
+      totalDist += leg.route.distance || 0;
+      totalDur += leg.route.duration || 0;
+      const color = leg.type === 'foot' ? profileColor('foot') : profileColor(leg.type);
+      const dash = leg.type === 'foot' ? [2, 2] : null;
+      addOutlineLine(pts);
+      addLine(pts, color, 6, dash);
+      allPts.push.apply(allPts, pts);
+    });
+
+    routeMeta = {
+      type: 'transit', distance: totalDist, osrmDuration: totalDur,
+      pts: allPts.map(p => ({ lat: p[1], lng: p[0] })), cum: [], steps: [],
+      profile: state.profile,
+      startStation: startStation.name || 'Станция',
+      endStation: endStation.name || 'Станция',
+      legs: legs
+    };
+    fitBounds(allPts);
+    renderRoutePanel();
+    $('#btnGo').classList.remove('hidden');
+    if (state.profile === 'bus') startBusAnimation(legs);
+    soundClick();
+  }
+
+  function startBusAnimation(legs) {
+    const busLeg = legs.find(l => l.type === 'bus');
+    if (!busLeg) return;
+    const coords = (busLeg.route.geometry && busLeg.route.geometry.coordinates) || [];
+    if (coords.length < 2) return;
+    const pts = coords.map(c => [c[0], c[1]]);
+    let idx = 0, t = 0;
+    const el = createMarkerEl('<div class="bus-marker"><i class="fa-solid fa-bus"></i></div>', '');
+    busMarker = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat(pts[0]).addTo(map);
+    const speed = 0.0005;
+    function animate() {
+      if (!busMarker) return;
+      const a = pts[idx], b = pts[Math.min(idx + 1, pts.length - 1)];
+      t += speed;
+      if (t >= 1) { t = 0; idx = (idx + 1) % (pts.length - 1); }
+      const lng = a[0] + (b[0] - a[0]) * t;
+      const lat = a[1] + (b[1] - a[1]) * t;
+      busMarker.setLngLat([lng, lat]);
+      busAnimId = requestAnimationFrame(animate);
+    }
+    animate();
+  }
+
+  function fitBounds(latlngs) {
+    if (!map || !latlngs || latlngs.length < 2) return;
+    let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+    latlngs.forEach(function (p) {
+      if (p[0] < minLng) minLng = p[0];
+      if (p[0] > maxLng) maxLng = p[0];
+      if (p[1] < minLat) minLat = p[1];
+      if (p[1] > maxLat) maxLat = p[1];
+    });
+    try { map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 60, maxZoom: 16 }); } catch (e) {}
+  }
+
+  function computeRouteTime(profile, distance, osrmDuration, usedFallback) {
+    if (profile === 'driving') {
+      if (!usedFallback && osrmDuration) return osrmDuration * 1.15;
+      return distance / (45000 / 3600);
+    }
+    if (profile === 'bike') return distance / (16000 / 3600);
+    if (profile === 'foot') return distance / (5000 / 3600);
+    return osrmDuration || distance / (20000 / 3600);
+  }
+
+  function maneuverInfo(step) {
+    const m = (step && step.maneuver) || {};
+    const type = m.type || 'continue';
+    const mod = m.modifier || '';
+    const road = step && step.name ? step.name : '';
+    const isFoot = state.profile === 'foot';
+    let text = isFoot ? 'Идите прямо' : 'Продолжайте движение';
+    let icon = 'fa-arrow-up';
+    if (type === 'depart') { text = isFoot ? 'Начните движение' : 'Начало движения'; icon = 'fa-circle-dot'; }
+    else if (type === 'arrive') { text = 'Прибытие в точку назначения'; icon = 'fa-flag-checkered'; }
+    else if (type === 'turn' || type === 'end of road') {
+      if (mod === 'left') { text = isFoot ? 'Поверните налево на пешеходную дорожку' : 'Поверните налево'; icon = 'fa-arrow-left'; }
+      else if (mod === 'right') { text = isFoot ? 'Поверните направо на пешеходную дорожку' : 'Поверните направо'; icon = 'fa-arrow-right'; }
+      else if (mod === 'slight left') { text = isFoot ? 'Плавно поверните налево' : 'Плавно поверните налево'; icon = 'fa-arrow-left'; }
+      else if (mod === 'slight right') { text = isFoot ? 'Плавно поверните направо' : 'Плавно поверните направо'; icon = 'fa-arrow-right'; }
+      else if (mod === 'sharp left') { text = 'Резко поверните налево'; icon = 'fa-arrow-left'; }
+      else if (mod === 'sharp right') { text = 'Резко поверните направо'; icon = 'fa-arrow-right'; }
+      else if (mod === 'uturn') { text = 'Развернитесь'; icon = 'fa-rotate-left'; }
+    } else if (type === 'new name' || type === 'continue') {
+      text = isFoot ? 'Идите прямо по тротуару' : 'Продолжайте движение'; icon = 'fa-arrow-up';
+    } else if (type === 'merge') { text = isFoot ? 'Перейдите улицу' : 'Выезжайте на дорогу'; icon = 'fa-code-merge'; }
+    else if (type === 'on ramp') { text = 'Выезд на дорогу'; icon = 'fa-code-merge'; }
+    else if (type === 'off ramp') { text = 'Съезд с дороги'; icon = 'fa-code-branch'; }
+    else if (type === 'fork') {
+      if (mod === 'left') { text = 'Держитесь левее'; icon = 'fa-arrow-left'; }
+      else if (mod === 'right') { text = 'Держитесь правее'; icon = 'fa-arrow-right'; }
+      else { text = isFoot ? 'Идите прямо' : 'Продолжайте движение прямо'; icon = 'fa-arrow-up'; }
+    } else if (type === 'roundabout' || type === 'rotary') { text = 'Двигайтесь по кругу'; icon = 'fa-rotate-right'; }
+    else if (type === 'notification') { text = 'Обратите внимание'; icon = 'fa-circle-info'; }
+    let full = text;
+    if (road && type !== 'arrive') full += ' на ' + road;
+    return { text, full, icon, road };
+  }
+
+  function renderRoutePanel() {
+    const summary = $('#routeSummary');
+    const steps = $('#routeSteps');
+    if (!routeMeta) { summary.classList.add('hidden'); steps.innerHTML = ''; return; }
+    const p = state.profile;
+    const time = computeRouteTime(p, routeMeta.distance, routeMeta.osrmDuration, routeMeta.usedFallback);
+    const dist = routeMeta.distance;
+    let extra = '';
+    if (p === 'driving') extra = 'Расход топлива: ' + ((dist / 1000) * 8 / 100).toFixed(1).replace('.', ',') + ' л';
+    else if (p === 'bike') extra = 'Средняя скорость: 16 км/ч';
+    else if (p === 'foot') extra = 'Примерно ' + Math.round(dist / 0.75).toLocaleString('ru-RU') + ' шагов · 5 км/ч';
+    else if (p === 'metro') extra = 'Посадка: ' + esc(routeMeta.startStation) + ' · Выход: ' + esc(routeMeta.endStation);
+    else if (p === 'bus') extra = 'Посадка: ' + esc(routeMeta.startStation) + ' · Выход: ' + esc(routeMeta.endStation);
+    summary.classList.remove('hidden');
+    summary.innerHTML =
+      '<div class="rs-row">' +
+        '<div><div class="rs-dist">' + fmtDist(dist) + '</div><div class="rs-time">В пути примерно ' + fmtDur(time) + '</div><div class="rs-extra">' + extra + '</div></div>' +
+        '<div class="rs-prof"><i class="fa-solid ' + PROFILE_ICON[p] + '"></i></div>' +
+      '</div>';
+    if (routeMeta.steps && routeMeta.steps.length) {
+      steps.innerHTML = routeMeta.steps.map(function (s, i) {
+        const info = maneuverInfo(s);
+        const sub = (s.name ? s.name : 'Без названия') + ' · ' + fmtDist(s.distance);
+        return '<div class="step"><div class="step-ico"><i class="fa-solid ' + info.icon + '"></i></div><div><div class="step-title">' + esc(info.text) + '</div><div class="step-sub">' + esc(sub) + '</div></div></div>';
+      }).join('');
+    } else if (routeMeta.legs) {
+      steps.innerHTML = routeMeta.legs.map(function (l) {
+        return '<div class="step"><div class="step-ico"><i class="fa-solid ' + (l.type === 'foot' ? 'fa-person-walking' : l.type === 'metro' ? 'fa-train-subway' : 'fa-bus') + '"></i></div><div><div class="step-title">' + esc(l.label) + '</div><div class="step-sub">' + fmtDist(l.route.distance) + ' · ' + fmtDur(l.route.duration) + '</div></div></div>';
+      }).join('');
+    } else steps.innerHTML = '';
+  }
+
+  let navActive = false;
+  let navStepIndex = -1;
+  let navAnnounced = new Set();
+  let navLastPos = null;
+
+  function startNavigation() {
+    if (!routeMeta) { toast('Сначала постройте маршрут'); return; }
+    if (!geoGranted) { toast('Разрешите доступ к геолокации для навигации'); return; }
+    navActive = true; navStepIndex = -1; navAnnounced = new Set(); navLastPos = null; gpsHeadingActive = false;
+    document.body.classList.add('navigating');
+    $('#navTop').classList.remove('hidden'); $('#navBottom').classList.remove('hidden');
+    closeSheet();
+    const time = computeRouteTime(state.profile, routeMeta.distance, routeMeta.osrmDuration, routeMeta.usedFallback);
+    $('#navSpeed').textContent = '0';
+    $('#navRemain').textContent = fmtDist(routeMeta.distance);
+    $('#navEta').textContent = fmtClock(new Date(Date.now() + time * 1000));
+    const first = routeMeta.steps[0];
+    const info = maneuverInfo(first || {});
+    $('#navIcon').innerHTML = '<i class="fa-solid ' + info.icon + '"></i>';
+    $('#navDist').textContent = fmtDist(routeMeta.distance);
+    $('#navStreet').textContent = info.full;
+    soundRouteStart();
+    speak('Маршрут построен. ' + (routeMeta.steps.length > 1 ? maneuverInfo(routeMeta.steps[1]).full + '.' : 'Начинаем движение.'));
+    ensureGeoWatch();
+  }
+
+  function endNavigation(silent) {
+    navActive = false; stopSpeaking();
+    document.body.classList.remove('navigating');
+    $('#navTop').classList.add('hidden'); $('#navBottom').classList.add('hidden');
+    if (!silent) { toast('Маршрут завершён'); beep(520, 0.14, 'sine', 0.05); }
+  }
+
+  function onNavPosition(pos) {
+    const c = pos.coords;
+    const cur = { lat: c.latitude, lng: c.longitude };
+    let heading = c.heading;
+    if (heading == null || isNaN(heading)) { heading = navLastPos ? bearing(navLastPos, cur) : null; }
+    let speedKmh = (c.speed != null && !isNaN(c.speed) && c.speed >= 0) ? c.speed * 3.6 : 0;
+    $('#navSpeed').textContent = String(Math.round(speedKmh));
+    if (speedKmh > 3 && heading != null) { gpsHeadingActive = true; updateCompass(heading); }
+    const proj = projectOnRoute(cur);
+    const along = proj.along;
+    const remaining = Math.max(0, routeMeta.distance - along);
+    $('#navRemain').textContent = fmtDist(remaining);
+    const avg = speedKmh > 4 ? speedKmh : (state.profile === 'foot' ? 5 : state.profile === 'bike' ? 16 : 45);
+    const etaSec = remaining / (avg * 1000 / 3600);
+    $('#navEta').textContent = fmtClock(new Date(Date.now() + etaSec * 1000));
+    if (routeMeta.steps.length) {
+      const idx = nextManeuverIndex(along);
+      const start = stepStartDistance(idx);
+      const distToManeuver = Math.max(0, start - along);
+      const info = maneuverInfo(routeMeta.steps[idx]);
+      $('#navIcon').innerHTML = '<i class="fa-solid ' + info.icon + '"></i>';
+      $('#navDist').textContent = fmtDist(distToManeuver);
+      $('#navStreet').textContent = info.full;
+      if (idx !== navStepIndex) navStepIndex = idx;
+      const thresholds = state.profile === 'foot' ? [60, 20] : [250, 80];
+      thresholds.forEach(function (t) {
+        const key = idx + '_' + t;
+        if (distToManeuver <= t && !navAnnounced.has(key)) {
+          navAnnounced.add(key);
+          speak('Через ' + Math.round(distToManeuver / 10) * 10 + ' метров. ' + info.full);
+          soundTurn();
+        }
+      });
+      if (info.icon === 'fa-flag-checkered' && distToManeuver < 40 && !navAnnounced.has('finish')) {
+        navAnnounced.add('finish');
+        speak('Вы прибыли в точку назначения');
+        beep(880, 0.16, 'sine', 0.07);
+      }
+    }
+    if (!navLastPos || haversine(navLastPos, cur) > 12) { map.panTo([cur.lng, cur.lat]); navLastPos = cur; }
+  }
+
+  function projectOnRoute(latlng) {
+    if (!routeMeta || routeMeta.pts.length < 2) return { dist: 0, along: 0 };
+    const pts = routeMeta.pts, cum = routeMeta.cum;
+    const kx = Math.cos(latlng.lat * Math.PI / 180) * 111320, ky = 110540;
+    let best = { dist: Infinity, along: 0 };
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const ax = (a.lng - latlng.lng) * kx, ay = (a.lat - latlng.lat) * ky;
+      const bx = (b.lng - latlng.lng) * kx, by = (b.lat - latlng.lat) * ky;
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      let t = len2 > 0 ? -(ax * dx + ay * dy) / len2 : 0;
+      if (t < 0) t = 0; if (t > 1) t = 1;
+      const px = ax + t * dx, py = ay + t * dy;
+      const d = Math.sqrt(px * px + py * py);
+      if (d < best.dist) best = { dist: d, along: cum[i] + t * (cum[i + 1] - cum[i]) };
+    }
+    return best;
+  }
+
+  function nextManeuverIndex(along) {
+    if (!routeMeta) return 0;
+    let acc = 0;
+    for (let i = 0; i < routeMeta.steps.length; i++) { if (acc > along + 6) return i; acc += routeMeta.steps[i].distance || 0; }
+    return routeMeta.steps.length - 1;
+  }
+  function stepStartDistance(idx) {
+    if (!routeMeta) return 0;
+    let acc = 0;
+    for (let i = 0; i < idx; i++) acc += routeMeta.steps[i].distance || 0;
+    return acc;
+  }
+
   document.addEventListener('click', function (e) {
     const t = e.target;
-
     if (t.closest('#sheetOpen')) { openSheet(); return; }
     if (t.closest('#btnCloseSheet')) { closeSheet(); return; }
     if (t.closest('#backdrop')) { closeSheet(); return; }
-
     if (!t.closest('#layersPanel') && !t.closest('#btnLayers')) {
       const lp = $('#layersPanel');
-      if (lp && !lp.classList.contains('hidden')) {
-        lp.classList.add('hidden');
-        $('#btnLayers').classList.remove('active');
-      }
+      if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); $('#btnLayers').classList.remove('active'); }
     }
-
     const layerBtn = t.closest('[data-layer]');
     if (layerBtn) {
-      applyTileLayer(layerBtn.dataset.layer, true);
-      $('#layersPanel').classList.add('hidden');
-      $('#btnLayers').classList.remove('active');
+      const name = layerBtn.dataset.layer;
+      applyTileLayer(name, name === 'satellite' ? state.satelliteYear : null, true);
+      updateLayersUI(); updateYearSub();
       soundClick();
       return;
     }
-
+    const yearBtn = t.closest('[data-year]');
+    if (yearBtn) {
+      applyTileLayer('satellite', yearBtn.dataset.year, true);
+      updateYearSub();
+      soundClick();
+      return;
+    }
     const actBtn = t.closest('[data-act]');
     if (actBtn) {
       const pid = actBtn.dataset.pid;
@@ -2949,388 +2554,206 @@
       const act = actBtn.dataset.act;
       if (act === 'route-to') {
         setToPoint(place);
-        if (!state.from && userCoords) {
-          setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
-        }
-        switchTab('route');
-        if (isMobile()) openSheet();
-        if (map) map.closePopup();
+        if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
+        switchTab('route'); if (isMobile()) openSheet();
+        if (map) { try { map.closePopup(); } catch (err) {} }
         soundClick();
         if (state.from && state.to) buildRoute();
-        else toast('Укажите точку «Откуда» в панели маршрута');
+        else toast('Укажите точку «Откуда»');
       } else if (act === 'route-from') {
-        setFromPoint(place);
-        switchTab('route');
-        if (isMobile()) openSheet();
-        if (map) map.closePopup();
+        setFromPoint(place); switchTab('route'); if (isMobile()) openSheet();
+        if (map) { try { map.closePopup(); } catch (err) {} }
         soundClick();
         if (state.from && state.to) buildRoute();
-        else toast('Укажите точку «Куда» в панели маршрута');
+        else toast('Укажите точку «Куда»');
       } else if (act === 'fav') {
-        state.bookmarks.push(place);
-        renderPlaces();
-        saveState();
-        toast('Точка добавлена в избранное');
-        soundClick();
+        state.bookmarks.push(place); renderPlaces(); saveState(); toast('Добавлено в избранное'); soundClick();
       }
       return;
     }
-
     const retryBtn = t.closest('[data-retry-cat]');
-    if (retryBtn) {
-      loadNearby(retryBtn.dataset.retryCat);
-      soundClick();
-      return;
-    }
-
+    if (retryBtn) { loadNearby(retryBtn.dataset.retryCat); soundClick(); return; }
     const resBtn = t.closest('[data-res]');
     if (resBtn) {
       const box = resBtn.closest('.results') || resBtn.parentElement;
       const items = (box && box._items) || [];
       const it = items[parseInt(resBtn.dataset.res, 10)];
       if (it) {
-        const lat = parseFloat(it.lat);
-        const lng = parseFloat(it.lon);
-        if (!validCoord(lat, lng)) {
-          toast('Некорректные координаты в результате');
-          return;
-        }
-        const name = it.name || (it.display_name || '').split(',')[0] || 'Место';
-        addHistory({ lat, lng, label: name });
-        if (map) {
-          map.flyTo([lat, lng], 16, { duration: 0.9 });
-          setTimeout(() => showPlaceCard(L.latLng(lat, lng)), 950);
-        }
+        const lat = parseFloat(it.lat), lng = parseFloat(it.lon);
+        if (!validCoord(lat, lng)) { toast('Некорректные координаты'); return; }
+        addHistory({ lat, lng, label: it.name || (it.display_name || '').split(',')[0] || 'Место' });
+        if (map) { map.flyTo({ center: [lng, lat], zoom: 16, duration: 900 }); setTimeout(() => showPlaceCard({ lat, lng }), 950); }
         $('#searchResults').innerHTML = '';
-        $('#searchInput').value = name;
+        $('#searchInput').value = it.name || (it.display_name || '').split(',')[0] || 'Место';
         $('#searchClear').classList.remove('hidden');
         if (isMobile()) closeSheet();
         soundClick();
       }
       return;
     }
-
     const poiBtn = t.closest('[data-poi]');
     if (poiBtn) {
-      const box = $('#searchResults');
-      const list = box._poi || [];
+      const box = $('#searchResults'); const list = box._poi || [];
       const p = list[parseInt(poiBtn.dataset.poi, 10)];
-      if (p && map) {
-        map.flyTo([p.lat, p.lng], 17, { duration: 0.8 });
-        setTimeout(function () {
-          const m = poiMarkers[parseInt(poiBtn.dataset.poi, 10)];
-          if (m) m.openPopup();
-        }, 850);
-        if (isMobile()) closeSheet();
-        soundClick();
-      }
+      if (p && map) { map.flyTo({ center: [p.lng, p.lat], zoom: 17, duration: 800 }); setTimeout(function () { const m = poiMarkers[parseInt(poiBtn.dataset.poi, 10)]; if (m) m.togglePopup(); }, 850); if (isMobile()) closeSheet(); soundClick(); }
       return;
     }
-
     const acBtn = t.closest('[data-ac]');
     if (acBtn) {
-      const list = $('#routeAc');
-      const items = list._items || [];
-      const it = items[parseInt(acBtn.dataset.ac, 10)];
-      const which = list._which;
+      const list = $('#routeAc'); const items = list._items || [];
+      const it = items[parseInt(acBtn.dataset.ac, 10)]; const which = list._which;
       if (it && which) {
-        const lat = parseFloat(it.lat);
-        const lng = parseFloat(it.lon);
-        if (!validCoord(lat, lng)) {
-          toast('Некорректные координаты в результате');
-          return;
-        }
-        const place = {
-          lat: lat, lng: lng,
-          label: it.display_name || it.name || 'Место',
-          name: it.name || (it.display_name || '').split(',')[0] || 'Место'
-        };
-        if (which === 'from') setFromPoint(place);
-        else setToPoint(place);
-        list.classList.add('hidden');
-        list.innerHTML = '';
+        const lat = parseFloat(it.lat), lng = parseFloat(it.lon);
+        if (!validCoord(lat, lng)) { toast('Некорректные координаты'); return; }
+        const place = { lat, lng, label: it.display_name || it.name || 'Место', name: it.name || (it.display_name || '').split(',')[0] || 'Место' };
+        if (which === 'from') setFromPoint(place); else setToPoint(place);
+        list.classList.add('hidden'); list.innerHTML = '';
         soundClick();
       }
       return;
     }
-
+    const hDel = t.closest('[data-hdel]');
+    if (hDel) {
+      const idx = parseInt(hDel.dataset.hdel, 10);
+      state.history.splice(idx, 1); renderHistory(); saveState();
+      return;
+    }
     const histBtn = t.closest('[data-hist]');
     if (histBtn) {
       const h = state.history[parseInt(histBtn.dataset.hist, 10)];
       if (h && map && validCoord(h.lat, h.lng)) {
-        map.flyTo([h.lat, h.lng], 16, { duration: 0.9 });
-        setTimeout(() => showPlaceCard(L.latLng(h.lat, h.lng)), 950);
+        map.flyTo({ center: [h.lng, h.lat], zoom: 16, duration: 900 });
+        setTimeout(() => showPlaceCard({ lat: h.lat, lng: h.lng }), 950);
         if (isMobile()) closeSheet();
       }
       return;
     }
-
     const bmRoute = t.closest('[data-bmroute]');
     if (bmRoute) {
       const b = state.bookmarks[parseInt(bmRoute.dataset.bmroute, 10)];
       if (b) {
         setToPoint(b);
-        if (!state.from && userCoords) {
-          setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
-        }
+        if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
         switchTab('route');
-        if (state.from) buildRoute();
-        else toast('Укажите точку «Откуда»');
+        if (state.from) buildRoute(); else toast('Укажите точку «Откуда»');
         soundClick();
       }
       return;
     }
-
     const bmDel = t.closest('[data-bmdel]');
     if (bmDel) {
       state.bookmarks.splice(parseInt(bmDel.dataset.bmdel, 10), 1);
-      renderPlaces();
-      saveState();
-      toast('Закладка удалена');
+      renderPlaces(); saveState(); toast('Закладка удалена');
       return;
     }
-
     const catBtn = t.closest('[data-cat]');
-    if (catBtn) {
-      loadNearby(catBtn.dataset.cat);
-      soundClick();
-      return;
-    }
+    if (catBtn) { loadNearby(catBtn.dataset.cat); soundClick(); return; }
   });
 
-  /* =========================================================
-     ПРИВЯЗКА ИНТЕРФЕЙСА
-     ========================================================= */
+  async function loadNearby(catId) {
+    if (!map) return;
+    const cat = POI_CATS[catId];
+    if (!cat) return;
+    $$('.nearby-chip').forEach(function (c) { c.classList.toggle('active', c.dataset.cat === catId); });
+    const center = map.getCenter();
+    const box = $('#searchResults');
+    box.innerHTML = '<div class="empty"><i class="fa-solid fa-spinner fa-spin"></i>Ищем ближайшие места...</div>';
+    const results = await fetchPhoton(cat.query, center.lat, center.lng);
+    const top = results.filter(function (p) { return p.dist <= 2500; }).sort(function (a, b) { return a.dist - b.dist; }).slice(0, 25);
+    if (!top.length) {
+      box.innerHTML = '<div class="empty"><i class="fa-solid fa-location-dot"></i>В радиусе 2 км ничего не найдено.<br>Попробуйте другую категорию.<br><button class="retry-btn" data-retry-cat="' + catId + '"><i class="fa-solid fa-rotate-right"></i> Повторить</button></div>';
+      return;
+    }
+    clearPOIMarkers();
+    top.forEach(function (p) { p.cat = cat; const el = createMarkerEl('<div class="poi-pin" style="background:' + cat.color + '"><i class="fa-solid ' + cat.icon + '"></i></div>', ''); const m = new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lng, p.lat]).setPopup(new maplibregl.Popup({ maxWidth: '280px', offset: 20 }).setHTML(poiPopupHtml(p))).addTo(map); poiMarkers.push(m); });
+    box.innerHTML = top.map(function (p, i) {
+      return '<button class="res-item" data-poi="' + i + '"><span class="ri-ico"><i class="fa-solid ' + cat.icon + '"></i></span><span class="ri-body"><span class="ri-title">' + esc(p.name) + '</span><span class="ri-sub">' + esc(p.address || cat.label) + '</span></span><span class="ri-dist">' + fmtDist(p.dist) + '</span></button>';
+    }).join('');
+    box._poi = top;
+    try { const lngs = top.map(p => p.lng), lats = top.map(p => p.lat); map.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: 70, maxZoom: 16 }); } catch (e) {}
+    toast('Найдено мест: ' + top.length);
+  }
+
   function bindUI() {
     $('#btnTheme').addEventListener('click', function () {
-      if (state.tileLayer === 'night') applyTileLayer('day', true);
-      else applyTileLayer('night', true);
-      soundClick();
-      toast(state.theme === 'day' ? 'Дневной режим' : 'Ночной режим');
+      if (state.tileLayer === 'night') applyTileLayer('day', null, true);
+      else applyTileLayer('night', null, true);
+      soundClick(); toast(state.theme === 'day' ? 'Дневной режим' : 'Ночной режим');
     });
-
     $('#btnSound').addEventListener('click', function () {
-      if (state.sound || state.voice) {
-        state.sound = false;
-        state.voice = false;
-        stopSpeaking();
-        toast('Звук и голос отключены');
-      } else {
-        state.sound = true;
-        state.voice = true;
-        ensureAudio();
-        beep(760, 0.1, 'sine', 0.05);
-        toast('Звук и голос включены');
-      }
-      applySoundUI();
-      saveState();
+      if (state.sound || state.voice) { state.sound = false; state.voice = false; stopSpeaking(); toast('Звук и голос отключены'); }
+      else { state.sound = true; state.voice = true; ensureAudio(); beep(760, 0.1, 'sine', 0.05); toast('Звук и голос включены'); }
+      applySoundUI(); saveState();
     });
-
-    $$('.tab').forEach(function (tab) {
-      tab.addEventListener('click', function () {
-        switchTab(tab.dataset.tab);
-        soundClick();
-      });
-    });
-
+    $$('.tab').forEach(function (tab) { tab.addEventListener('click', function () { switchTab(tab.dataset.tab); soundClick(); }); });
     const searchInput = $('#searchInput');
     const searchClear = $('#searchClear');
     let searchTimer = null;
-
     searchInput.addEventListener('input', function () {
       clearTimeout(searchTimer);
       const q = searchInput.value.trim();
       searchClear.classList.toggle('hidden', q.length === 0);
-      clearPoiMarkers();
-      nearbyCat = null;
-      $$('.nearby-chip').forEach(c => c.classList.remove('active'));
-      if (q.length < 3) {
-        renderSearchResults([]);
-        return;
-      }
-      searchTimer = setTimeout(async function () {
-        const items = await nominatimSearch(q);
-        renderSearchResults(items);
-      }, 500);
+      clearPOIMarkers(); $$('.nearby-chip').forEach(c => c.classList.remove('active'));
+      if (q.length < 3) { renderSearchResults([]); return; }
+      searchTimer = setTimeout(async function () { const items = await nominatimSearch(q); renderSearchResults(items); }, 500);
     });
-
-    searchInput.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        const q = searchInput.value.trim();
-        if (q.length >= 3) {
-          clearTimeout(searchTimer);
-          nominatimSearch(q).then(renderSearchResults);
-        }
-      }
-    });
-
-    searchClear.addEventListener('click', function () {
-      searchInput.value = '';
-      searchClear.classList.add('hidden');
-      renderSearchResults([]);
-      searchInput.focus();
-    });
-
+    searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); const q = searchInput.value.trim(); if (q.length >= 3) { clearTimeout(searchTimer); nominatimSearch(q).then(renderSearchResults); } } });
+    searchClear.addEventListener('click', function () { searchInput.value = ''; searchClear.classList.add('hidden'); renderSearchResults([]); searchInput.focus(); });
+    $('#clearHistoryBtn').addEventListener('click', function () { state.history = []; renderHistory(); saveState(); toast('История очищена'); });
     setupAutocomplete($('#fromInput'), 'from');
     setupAutocomplete($('#toInput'), 'to');
-
-    $('#fromInput').addEventListener('change', function () {
-      if (!this.value.trim()) {
-        state.from = null;
-        if (fromMarker) { try { map.removeLayer(fromMarker); } catch (e) {} fromMarker = null; }
-      }
-    });
-    $('#toInput').addEventListener('change', function () {
-      if (!this.value.trim()) {
-        state.to = null;
-        if (toMarker) { try { map.removeLayer(toMarker); } catch (e) {} toMarker = null; }
-      }
-    });
-
-    $('#btnFromGeo').addEventListener('click', function () {
-      if (!navigator.geolocation) {
-        toast('Геолокация не поддерживается браузером');
-        return;
-      }
-      if (geoGranted && userCoords) {
-        setFromPoint({
-          lat: userCoords.lat, lng: userCoords.lng,
-          label: 'Моё местоположение', name: 'Моё местоположение'
-        });
-        if (map) map.flyTo([userCoords.lat, userCoords.lng], Math.max(map.getZoom(), 15), { duration: 0.8 });
-        soundClick();
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        function (pos) {
-          const c = pos.coords;
-          markGeoGranted();
-          userCoords = { lat: c.latitude, lng: c.longitude };
-          updateUserMarker(c.latitude, c.longitude, c.accuracy, c.heading);
-          updateHud(c.speed != null && !isNaN(c.speed) ? c.speed * 3.6 : 0, c.accuracy);
-          setFromPoint({
-            lat: c.latitude, lng: c.longitude,
-            label: 'Моё местоположение', name: 'Моё местоположение'
-          });
-          if (map) map.flyTo([c.latitude, c.longitude], Math.max(map.getZoom(), 15), { duration: 0.8 });
-          soundClick();
-        },
-        handleGeoError,
-        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
-      );
-    });
-
+    $('#fromInput').addEventListener('change', function () { if (!this.value.trim()) { state.from = null; removeMarker(fromMarker); fromMarker = null; } });
+    $('#toInput').addEventListener('change', function () { if (!this.value.trim()) { state.to = null; removeMarker(toMarker); toMarker = null; } });
+    $('#btnFromGeo').addEventListener('click', function () { locateMe(true); soundClick(); });
     $('#btnSwap').addEventListener('click', function () {
-      const f = state.from;
-      const t = state.to;
-      state.from = null;
-      state.to = null;
-      $('#fromInput').value = '';
-      $('#toInput').value = '';
-      if (fromMarker) { try { map.removeLayer(fromMarker); } catch (e) {} fromMarker = null; }
-      if (toMarker) { try { map.removeLayer(toMarker); } catch (e) {} toMarker = null; }
-      if (t) setFromPoint(t);
-      if (f) setToPoint(f);
-      soundClick();
-      if (state.from && state.to) buildRoute();
+      const f = state.from, t = state.to; state.from = null; state.to = null;
+      $('#fromInput').value = ''; $('#toInput').value = '';
+      removeMarker(fromMarker); fromMarker = null; removeMarker(toMarker); toMarker = null;
+      if (t) setFromPoint(t); if (f) setToPoint(f);
+      soundClick(); if (state.from && state.to) buildRoute();
     });
-
     $$('.profile').forEach(function (p) {
       p.addEventListener('click', function () {
-        $$('.profile').forEach(x => x.classList.remove('active'));
-        p.classList.add('active');
-        state.profile = p.dataset.profile;
-        saveState();
-        soundClick();
-        refreshRouteForProfile();
+        $$('.profile').forEach(x => x.classList.remove('active')); p.classList.add('active');
+        state.profile = p.dataset.profile; saveState(); soundClick();
+        if (routeMeta) { clearRouteLayers(); routeMeta = null; $('#routeSummary').classList.add('hidden'); $('#routeSteps').innerHTML = ''; $('#btnGo').classList.add('hidden'); }
       });
     });
-
     $('#btnBuildRoute').addEventListener('click', buildRoute);
     $('#btnGo').addEventListener('click', startNavigation);
     $('#btnEndRoute').addEventListener('click', function () { endNavigation(false); });
-
     $('#btnHome').addEventListener('click', function () {
-      if (state.home) {
-        setToPoint(state.home);
-        if (!state.from && userCoords) {
-          setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
-        }
-        switchTab('route');
-        if (state.from) buildRoute();
-        else toast('Укажите точку «Откуда»');
-      } else {
-        pickTarget = 'home';
-        toast('Нажмите на карту, чтобы задать адрес «Дом»');
-        if (isMobile()) closeSheet();
-      }
+      if (state.home) { setToPoint(state.home); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
+      else { pickTarget = 'home'; toast('Нажмите на карту, чтобы задать адрес «Дом»'); if (isMobile()) closeSheet(); }
       soundClick();
     });
-
     $('#btnWork').addEventListener('click', function () {
-      if (state.work) {
-        setToPoint(state.work);
-        if (!state.from && userCoords) {
-          setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' });
-        }
-        switchTab('route');
-        if (state.from) buildRoute();
-        else toast('Укажите точку «Откуда»');
-      } else {
-        pickTarget = 'work';
-        toast('Нажмите на карту, чтобы задать адрес «Работа»');
-        if (isMobile()) closeSheet();
-      }
+      if (state.work) { setToPoint(state.work); if (!state.from && userCoords) setFromPoint({ lat: userCoords.lat, lng: userCoords.lng, label: 'Моё местоположение' }); switchTab('route'); if (state.from) buildRoute(); else toast('Укажите точку «Откуда»'); }
+      else { pickTarget = 'work'; toast('Нажмите на карту, чтобы задать адрес «Работа»'); if (isMobile()) closeSheet(); }
       soundClick();
     });
-
     $('#btnZoomIn').addEventListener('click', function () { map.zoomIn(); soundClick(); });
     $('#btnZoomOut').addEventListener('click', function () { map.zoomOut(); soundClick(); });
+    $('#btn3D').addEventListener('click', toggle3D);
     $('#btnLocate').addEventListener('click', function () { locateMe(true); soundClick(); });
     $('#btnLayers').addEventListener('click', function () { toggleLayersPanel(); soundClick(); });
     $('#btnMeasure').addEventListener('click', function () { toggleMeasure(); soundClick(); });
-    $('#btnMyPlaces').addEventListener('click', function () {
-      switchTab('places');
-      if (isMobile()) openSheet();
-      soundClick();
-    });
-
-    $('#compassRose').addEventListener('click', function () { enableCompass(); });
-
+    $('#btnMyPlaces').addEventListener('click', function () { switchTab('places'); if (isMobile()) openSheet(); soundClick(); });
+    $('#compassRose').addEventListener('click', function () { if (map) map.easeTo({ bearing: 0, duration: 600 }); soundClick(); });
     $('#geoAllow').addEventListener('click', handleGeoAllowClick);
     $('#geoLater').addEventListener('click', handleGeoLaterClick);
-
     window.addEventListener('resize', function () {
-      if (!isMobile()) {
-        $('#sidebar').classList.remove('open');
-        $('#backdrop').classList.remove('show');
-      }
-      const lp = $('#layersPanel');
-      if (lp && !lp.classList.contains('hidden')) {
-        lp.classList.add('hidden');
-        $('#btnLayers').classList.remove('active');
-      }
+      if (!isMobile()) { $('#sidebar').classList.remove('open'); $('#backdrop').classList.remove('show'); }
+      const lp = $('#layersPanel'); if (lp && !lp.classList.contains('hidden')) { lp.classList.add('hidden'); $('#btnLayers').classList.remove('active'); }
     });
   }
 
-  /* =========================================================
-     ДОПОЛНИТЕЛЬНЫЕ СТИЛИ
-     ========================================================= */
   function injectExtraStyles() {
     const style = document.createElement('style');
-    style.textContent =
-      '.measure-tip{' +
-      'background:var(--text);color:var(--panel-solid);border:none;border-radius:8px;' +
-      'font-size:11px;font-weight:700;padding:4px 9px;box-shadow:0 2px 8px rgba(0,0,0,.25);' +
-      '}' +
-      '.measure-tip::before{border-top-color:var(--text) !important;}';
+    style.textContent = '.maplibregl-popup-close-button{font-size:20px;padding:4px 8px;line-height:1;}';
     document.head.appendChild(style);
   }
 
-  /* =========================================================
-     ЗАПУСК
-     ========================================================= */
   function boot() {
     injectExtraStyles();
     errorTileUrl = generateErrorTile();
@@ -3340,25 +2763,14 @@
     bindUI();
     renderHistory();
     renderPlaces();
-
-    $$('.profile').forEach(function (p) {
-      p.classList.toggle('active', p.dataset.profile === state.profile);
-    });
-
-    setTimeout(function () { if (map) map.invalidateSize(); }, 250);
-
-    setTimeout(function () {
-      toast('NavBox готов к работе. Найдите адрес или постройте маршрут');
-    }, 700);
-
+    $$('.profile').forEach(function (p) { p.classList.toggle('active', p.dataset.profile === state.profile); });
+    setTimeout(function () { if (map) map.resize(); }, 250);
+    setTimeout(function () { toast('NavBox готов к работе. Найдите адрес или постройте маршрут'); }, 700);
     initGeo();
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot);
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
 
 })();
 </script>
