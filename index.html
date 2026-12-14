@@ -3632,26 +3632,100 @@
     buildRoute();
   }
 
+   let mlyCoverageAbort = null;
+
+  async function updatePanoramaCoverageGeoJSON() {
+    if (!map || !state.panoramaMode) return;
+    const zoom = map.getZoom();
+    const src = map.getSource('mly-coverage-geo');
+    if (!src) return;
+
+    if (zoom < 11.5) {
+      src.setData({ type: 'FeatureCollection', features: [] });
+      toast('Приблизьте карту, чтобы увидеть синие линии панорам');
+      return;
+    }
+
+    const b = map.getBounds();
+    const west = b.getWest().toFixed(5);
+    const south = b.getSouth().toFixed(5);
+    const east = b.getEast().toFixed(5);
+    const north = b.getNorth().toFixed(5);
+
+    if (mlyCoverageAbort) { try { mlyCoverageAbort.abort(); } catch (e) {} }
+    mlyCoverageAbort = new AbortController();
+
+    const url = 'https://mapillary.com' + encodeURIComponent(MAPILLARY_TOKEN) +
+      '&fields=id,captured_at,geometry,sequence_id,is_pano&bbox=' + west + ',' + south + ',' + east + ',' + north + '&limit=300';
+
+    try {
+      const res = await fetch(url, { signal: mlyCoverageAbort.signal });
+      if (!res.ok) return;
+      const json = await res.json();
+      const items = (json && json.data) || [];
+
+      const features = [];
+      const seqMap = {};
+
+      items.forEach(function (img) {
+        if (!img.geometry || !img.geometry.coordinates) return;
+        const coords = img.geometry.coordinates;
+        features.push({
+          type: 'Feature',
+          geometry: { type: 'Point', coordinates: coords },
+          properties: {
+            id: img.id,
+            captured_at: img.captured_at || 0,
+            is_pano: !!img.is_pano
+          }
+        });
+        const seqId = img.sequence_id || 'default';
+        if (!seqMap[seqId]) seqMap[seqId] = [];
+        seqMap[seqId].push({ coords: coords, time: img.captured_at || 0 });
+      });
+
+      Object.keys(seqMap).forEach(function (seqId) {
+        const pts = seqMap[seqId].sort(function (a, b) { return a.time - b.time; });
+        if (pts.length > 1) {
+          features.push({
+            type: 'Feature',
+            geometry: {
+              type: 'LineString',
+              coordinates: pts.map(function (p) { return p.coords; })
+            },
+            properties: { sequence_id: seqId }
+          });
+        }
+      });
+
+      if (map.getSource('mly-coverage-geo')) {
+        map.getSource('mly-coverage-geo').setData({
+          type: 'FeatureCollection',
+          features: features
+        });
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') console.warn('NavBox: ошибка загрузки линий панорам', e);
+    }
+  }
+
   function addPanoramaRoads() {
     if (!map) return;
-    if (map.getLayer('mly-sequences')) return;
     try {
-      if (!map.getSource('mly-coverage')) {
-        map.addSource('mly-coverage', {
-          type: 'vector',
-          tiles: ['https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=' + encodeURIComponent(MAPILLARY_TOKEN)],
-          minzoom: 6,
-          maxzoom: 14
+      if (!map.getSource('mly-coverage-geo')) {
+        map.addSource('mly-coverage-geo', {
+          type: 'geojson',
+          data: { type: 'FeatureCollection', features: [] }
         });
       }
       if (!map.getLayer('mly-sequences')) {
         map.addLayer({
           id: 'mly-sequences',
           type: 'line',
-          source: 'mly-coverage',
-          'source-layer': 'sequence',
+          source: 'mly-coverage-geo',
+          filter: ['==', '$type', 'LineString'],
           paint: {
-            'line-color': '#00a8ff',
+            'line-color': '#0088ff',
             'line-width': 4,
             'line-opacity': 0.85
           }
@@ -3661,34 +3735,44 @@
         map.addLayer({
           id: 'mly-images',
           type: 'circle',
-          source: 'mly-coverage',
-          'source-layer': 'image',
-          minzoom: 14,
+          source: 'mly-coverage-geo',
+          filter: ['==', '$type', 'Point'],
           paint: {
-            'circle-radius': 5,
-            'circle-color': '#0077cc',
+            'circle-radius': 6,
+            'circle-color': '#0066cc',
             'circle-stroke-color': '#ffffff',
             'circle-stroke-width': 2
           }
         });
       }
+      map.off('moveend', updatePanoramaCoverageGeoJSON);
+      map.on('moveend', updatePanoramaCoverageGeoJSON);
+      updatePanoramaCoverageGeoJSON();
     } catch (e) { console.warn('NavBox: Mapillary coverage error', e); }
   }
 
   function removePanoramaRoads() {
     if (!map) return;
+    map.off('moveend', updatePanoramaCoverageGeoJSON);
+    if (mlyCoverageAbort) { try { mlyCoverageAbort.abort(); } catch (e) {} }
     try { if (map.getLayer('mly-images')) map.removeLayer('mly-images'); } catch (e) {}
     try { if (map.getLayer('mly-sequences')) map.removeLayer('mly-sequences'); } catch (e) {}
-    try { if (map.getSource('mly-coverage')) map.removeSource('mly-coverage'); } catch (e) {}
+    try { if (map.getSource('mly-coverage-geo')) map.removeSource('mly-coverage-geo'); } catch (e) {}
   }
 
   function togglePanoramaMode() {
     state.panoramaMode = !state.panoramaMode;
     $('#btnPanorama').classList.toggle('active', state.panoramaMode);
-    if (state.panoramaMode) { addPanoramaRoads(); toast('Режим панорамы включён. Нажмите на синюю линию улицы'); }
-    else { removePanoramaRoads(); toast('Режим панорамы выключен'); }
+    if (state.panoramaMode) {
+      addPanoramaRoads();
+      toast('Режим панорамы включён. Нажмите на синюю линию или точку улицы');
+    } else {
+      removePanoramaRoads();
+      toast('Режим панорамы выключен');
+    }
     soundClick();
   }
+
 
   let panoramaCurrentLat = null;
   let panoramaCurrentLng = null;
